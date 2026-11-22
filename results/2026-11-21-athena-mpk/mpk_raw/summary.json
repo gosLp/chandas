@@ -1,0 +1,31 @@
+{
+ "span_ms": 16.499712,
+ "workers": 96,
+ "in_tasks_ms": 10.245951999999994,
+ "by_task_ms": {
+  "begin": 0.0,
+  "event scheduling (in worker)": 0.014271999999999622,
+  "rmsnorm": 0.02378666666666661,
+  "linear": 7.163839999999762,
+  "silu_mul": 0.14791466666666267,
+  "linear+residual": 2.593855999999926,
+  "attention": 0.2762453333333329,
+  "argmax_partial": 0.024362666666666654,
+  "embed": 0.0014506666666666667,
+  "prepare_batch": 8.533333333333332e-05,
+  "argmax_reduce": 0.00013866666666666666
+ },
+ "tasks_per_worker": {
+  "begin": 0.010416666666666666,
+  "event scheduling (in worker)": 24.302083333333332,
+  "rmsnorm": 6.072916666666667,
+  "linear": 72.98958333333333,
+  "silu_mul": 18.0,
+  "linear+residual": 48.0,
+  "attention": 3.0,
+  "argmax_partial": 1.0,
+  "embed": 0.010416666666666666,
+  "prepare_batch": 0.010416666666666666,
+  "argmax_reduce": 0.010416666666666666
+ }
+}

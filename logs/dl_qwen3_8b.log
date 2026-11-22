@@ -1,0 +1,31 @@
+Fetching 14 files:   0%|          | 0/14 [00:00<?, ?it/s]Downloading 'model-00001-of-00005.safetensors' to '/home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/31d6a825ae35f11fb85b195b4c42c146c051e446433125a215336abdf95cbf5f.incomplete'
+Downloading 'model-00002-of-00005.safetensors' to '/home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/5991236cea6fe21f3d43cab0f0e84448734fbbe0789816202989f2ddc9d18282.incomplete'
+Downloading 'LICENSE' to '/home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/6634c8cc3133b3848ec74b9f275acaaa1ea618ab.incomplete'
+Downloading 'merges.txt' to '/home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/31349551d90c7606f325fe0f11bbb8bd5fa0d7c7.incomplete'
+Downloading 'config.json' to '/home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/d46195ac87f837ad233d02b2f80f148bf7c005e0.incomplete'
+Downloading 'generation_config.json' to '/home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/20a8a9156fc8c3f25295ca067f61fdf120d517c5.incomplete'
+Downloading 'model-00003-of-00005.safetensors' to '/home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/c5185c4794be2d8a9784d5753c9922db38df478ce11f9ed0b415b7304d896836.incomplete'
+Downloading '.gitattributes' to '/home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/52373fe24473b1aa44333d318f578ae6bf04b49b.incomplete'
+Download complete. Moving file to /home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/6634c8cc3133b3848ec74b9f275acaaa1ea618ab
+Download complete. Moving file to /home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/20a8a9156fc8c3f25295ca067f61fdf120d517c5
+Download complete. Moving file to /home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/d46195ac87f837ad233d02b2f80f148bf7c005e0
+Download complete. Moving file to /home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/52373fe24473b1aa44333d318f578ae6bf04b49b
+Download complete. Moving file to /home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/31349551d90c7606f325fe0f11bbb8bd5fa0d7c7
+Downloading 'model-00005-of-00005.safetensors' to '/home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/20c2d6366ab85c90786ccdd829cd2b9e7d30ef3b2ebbb998280e7e4014b542ff.incomplete'
+Downloading 'model-00004-of-00005.safetensors' to '/home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/b5ee7de71fbf17db3d5704e0c8f2bc7d005ca9e1d7ca2aeb19827b0cfcaa917a.incomplete'
+Downloading 'tokenizer.json' to '/home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4.incomplete'
+Downloading 'model.safetensors.index.json' to '/home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/2b85c00f1b118961cd7a477e2bba0fe197a4ce1a.incomplete'
+Download complete. Moving file to /home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/2b85c00f1b118961cd7a477e2bba0fe197a4ce1a
+Downloading 'tokenizer_config.json' to '/home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/417d038a63fa3de29cfde265caedae14d1a58d92.incomplete'
+Download complete. Moving file to /home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/417d038a63fa3de29cfde265caedae14d1a58d92
+Downloading 'vocab.json' to '/home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/4783fe10ac3adce15ac8f358ef5462739852c569.incomplete'
+Download complete. Moving file to /home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/4783fe10ac3adce15ac8f358ef5462739852c569
+Fetching 14 files:  57%|█████▋    | 8/14 [00:00<00:00, 17.65it/s]Download complete. Moving file to /home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4
+Fetching 14 files:  64%|██████▍   | 9/14 [00:20<00:11,  2.22s/it]Download complete. Moving file to /home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/20c2d6366ab85c90786ccdd829cd2b9e7d30ef3b2ebbb998280e7e4014b542ff
+Fetching 14 files:  71%|███████▏  | 10/14 [00:33<00:13,  3.31s/it]Download complete. Moving file to /home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/b5ee7de71fbf17db3d5704e0c8f2bc7d005ca9e1d7ca2aeb19827b0cfcaa917a
+Fetching 14 files:  79%|███████▊  | 11/14 [00:44<00:12,  4.00s/it]Download complete. Moving file to /home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/5991236cea6fe21f3d43cab0f0e84448734fbbe0789816202989f2ddc9d18282
+Fetching 14 files:  86%|████████▌ | 12/14 [00:44<00:07,  3.71s/it]Download complete. Moving file to /home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/c5185c4794be2d8a9784d5753c9922db38df478ce11f9ed0b415b7304d896836
+Fetching 14 files:  93%|█████████▎| 13/14 [00:54<00:04,  4.16s/it]Download complete. Moving file to /home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/blobs/31d6a825ae35f11fb85b195b4c42c146c051e446433125a215336abdf95cbf5f
+Fetching 14 files: 100%|██████████| 14/14 [01:02<00:00,  4.47s/it]Fetching 14 files: 100%|██████████| 14/14 [01:02<00:00,  4.47s/it]
+/home/users/pratheekps/.cache/huggingface/hub/models--Qwen--Qwen3-8B/snapshots/b968826d9c46dd6066d109eabc6255188de91218
+exit=0

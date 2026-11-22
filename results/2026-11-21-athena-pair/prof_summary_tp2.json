@@ -1,0 +1,137 @@
+{
+ "client": {
+  "t0": 1795290679.6501005,
+  "t1": 1795290680.850428,
+  "start_call_s": 0.14255642890930176,
+  "stop_call_s": 6.794078350067139,
+  "steps_in_window": 136,
+  "step_ms_unprofiled": 8.48011232720405,
+  "step_ms_profiled": 8.808506859673393
+ },
+ "workers": [
+  {
+   "file": "athena_3280756.async_llm.1795290680852712191.pt.trace.json",
+   "gpu_events": 0
+  },
+  {
+   "file": "rank0.1795290681648339197.pt.trace.json",
+   "steps_in_trace": 149,
+   "gpu_events_per_step": 637.0134228187919,
+   "busy_ms_per_step": 8.46930378958683,
+   "span_ms_per_step": 8.816970224674916,
+   "cat_ms_per_step": {
+    "other": 1.147295812080545,
+    "memcpy/memset": 0.08295312080536602,
+    "gemm": 7.137138657718078,
+    "attention": 0.10648833557047083,
+    "nccl": 0.022240845637583884
+   },
+   "cpu_ops_per_step": 129.10738255033556,
+   "kernel_launch_calls_per_step": 9.0,
+   "long_kernel_count": 149,
+   "span_over_profiled_step": 149.1431617645665,
+   "top": [
+    [
+     "ampere_bf16_s16816gemm_bf16_128x64_ldg8_f2f_stages_32x6_tn",
+     36.0,
+     2.8694706308724642
+    ],
+    [
+     "ampere_bf16_s16816gemm_bf16_64x64_sliced1x2_ldg8_f2f_stages_64x6_tn",
+     72.0,
+     2.1242044093959898
+    ],
+    [
+     "ampere_s16816gemm_bf16_128x64_ldg8_stages_64x4_tn",
+     36.0,
+     0.820185295302018
+    ],
+    [
+     "void flash::flash_fwd_splitkv_combine_kernel<Flash_fwd_kernel_traits<1",
+     36.0,
+     0.5068644630872479
+    ],
+    [
+     "ampere_bf16_s16816gemm_bf16_64x64_sliced1x2_ldg8_f2f_stages_64x5_tn",
+     1.0,
+     0.43075415436241604
+    ],
+    [
+     "void vllm::cross_device_reduce_1stage<__nv_bfloat16, 2>(vllm::RankData",
+     73.0,
+     0.4135285033557058
+    ],
+    [
+     "void flash::flash_fwd_splitkv_kernel<Flash_fwd_kernel_traits<128, 64, ",
+     36.0,
+     0.3002712684563686
+    ],
+    [
+     "triton_per_fused_add_cat_index_select_mul_rms_norm_split_split_with_si",
+     72.0,
+     0.2515604295301986
+    ]
+   ]
+  },
+  {
+   "file": "rank1.1795290681651160904.pt.trace.json",
+   "steps_in_trace": 149,
+   "gpu_events_per_step": 637.0134228187919,
+   "busy_ms_per_step": 8.46679120569421,
+   "span_ms_per_step": 8.817972171245804,
+   "cat_ms_per_step": {
+    "other": 1.133677013422854,
+    "memcpy/memset": 0.08292408053690949,
+    "gemm": 7.146825275167645,
+    "attention": 0.10706769127516849,
+    "nccl": 0.02237227516778523
+   },
+   "cpu_ops_per_step": 129.10738255033556,
+   "kernel_launch_calls_per_step": 9.0,
+   "long_kernel_count": 149,
+   "span_over_profiled_step": 149.16011015791406,
+   "top": [
+    [
+     "ampere_bf16_s16816gemm_bf16_128x64_ldg8_f2f_stages_32x6_tn",
+     36.0,
+     2.8720274697986437
+    ],
+    [
+     "ampere_bf16_s16816gemm_bf16_64x64_sliced1x2_ldg8_f2f_stages_64x6_tn",
+     72.0,
+     2.1270080604027037
+    ],
+    [
+     "ampere_s16816gemm_bf16_128x64_ldg8_stages_64x4_tn",
+     36.0,
+     0.8207064295302016
+    ],
+    [
+     "void flash::flash_fwd_splitkv_combine_kernel<Flash_fwd_kernel_traits<1",
+     36.0,
+     0.5110742684563864
+    ],
+    [
+     "ampere_bf16_s16816gemm_bf16_64x64_sliced1x2_ldg8_f2f_stages_64x5_tn",
+     1.0,
+     0.43016244295302003
+    ],
+    [
+     "void vllm::cross_device_reduce_1stage<__nv_bfloat16, 2>(vllm::RankData",
+     73.0,
+     0.3985665234899342
+    ],
+    [
+     "void flash::flash_fwd_splitkv_kernel<Flash_fwd_kernel_traits<128, 64, ",
+     36.0,
+     0.30002817449663705
+    ],
+    [
+     "triton_per_fused_add_cat_index_select_mul_rms_norm_split_split_with_si",
+     72.0,
+     0.25190618120805436
+    ]
+   ]
+  }
+ ]
+}

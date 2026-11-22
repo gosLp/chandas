@@ -1,0 +1,44 @@
+[2026-11-21 11:59:33.636 Server 3288387] Startup
+[2026-11-21 11:59:33.636 Server 3288387] Connecting to control daemon on socket: /tmp/vcore-mps-1683276/pipe/control
+[2026-11-21 11:59:33.636 Server 3288387] Initializing server process
+[2026-11-21 11:59:33.808 Server 3288387] Creating server context on device 0 (NVIDIA A100-SXM4-40GB)
+[2026-11-21 11:59:33.896 Server 3288387] Created anonymous shared memory region mps.shm.16335.3288387
+[2026-11-21 11:59:33.896 Server 3288387] CUDA MPS Server for Linux/Unix. Binary version: 13030
+[2026-11-21 11:59:33.896 Server 3288387] Display Driver version: 610
+[2026-11-21 11:59:33.896 Server 3288387] Active Threads Percentage set to 100.0
+[2026-11-21 11:59:33.896 Server 3288387] Server Priority set to 0
+[2026-11-21 11:59:33.896 Server 3288387] Static Partitioning mode disabled
+[2026-11-21 11:59:33.896 Server 3288387] Server has started
+[2026-11-21 11:59:33.897 Server 3288387] Received new client request from PID 3288231
+[2026-11-21 11:59:33.897 Server 3288387] Priority level of client {3288231} is: 0 (NORMAL)
+[2026-11-21 11:59:33.897 Server 3288387] Client {PID: 3288231, Context ID: 0} connected
+[2026-11-21 11:59:33.897 Server 3288387] Creating worker thread for client {PID: 3288231, Context ID: 0}
+[2026-11-21 11:59:34.090 Server 3288387] Received new client request from PID 3288231
+[2026-11-21 11:59:34.090 Server 3288387] Priority level of client {3288231} is: 0 (NORMAL)
+[2026-11-21 11:59:34.090 Server 3288387] Client {PID: 3288231, Context ID: 1} connected
+[2026-11-21 11:59:34.090 Server 3288387] Creating worker thread for client {PID: 3288231, Context ID: 1}
+[2026-11-21 11:59:34.090 Server 3288387] Device NVIDIA A100-SXM4-40GB (uuid GPU-711da161-00c6-9294-f161-c459af2dd53c) is associated
+[2026-11-21 11:59:34.090 Server 3288387] Status of client {PID: 3288231, Context ID: 1} is ACTIVE
+[2026-11-21 11:59:34.091 Client 3288231] Static partitioning mode disabled
+[2026-11-21 12:00:20.946 Server 3288387] Received new client request from PID 3288769
+[2026-11-21 12:00:20.946 Server 3288387] Priority level of client {3288769} is: 0 (NORMAL)
+[2026-11-21 12:00:20.946 Server 3288387] Client {PID: 3288769, Context ID: 0} connected
+[2026-11-21 12:00:20.946 Server 3288387] Creating worker thread for client {PID: 3288769, Context ID: 0}
+[2026-11-21 12:00:21.120 Server 3288387] Received new client request from PID 3288769
+[2026-11-21 12:00:21.120 Server 3288387] Priority level of client {3288769} is: 0 (NORMAL)
+[2026-11-21 12:00:21.120 Server 3288387] Client {PID: 3288769, Context ID: 1} connected
+[2026-11-21 12:00:21.120 Server 3288387] Creating worker thread for client {PID: 3288769, Context ID: 1}
+[2026-11-21 12:00:21.120 Server 3288387] Device NVIDIA A100-SXM4-40GB (uuid GPU-711da161-00c6-9294-f161-c459af2dd53c) is associated
+[2026-11-21 12:00:21.120 Server 3288387] Status of client {PID: 3288769, Context ID: 1} is ACTIVE
+[2026-11-21 12:00:21.123 Client 3288769] Static partitioning mode disabled
+[2026-11-21 12:04:39.258 Server 3288387] Server failed to receive command: the remote procedural call between the MPS server and the MPS client failed, assuming client {PID: 3288231, Context ID: 1} exit
+[2026-11-21 12:04:39.258 Server 3288387] Client {PID: 3288231, Context ID: 1} exiting. Number of active client contexts is 1.
+[2026-11-21 12:04:39.267 Server 3288387] Server failed to receive command: the remote procedural call between the MPS server and the MPS client failed, assuming client {PID: 3288769, Context ID: 1} exit
+[2026-11-21 12:04:39.267 Server 3288387] Client {PID: 3288769, Context ID: 1} exiting. Number of active client contexts is 0.
+[2026-11-21 12:04:39.405 Server 3288387] Server failed to receive command: the remote procedural call between the MPS server and the MPS client failed, assuming client {PID: 3288231, Context ID: 0} exit
+[2026-11-21 12:04:39.405 Server 3288387] Client process 3288231 disconnected
+[2026-11-21 12:04:39.408 Server 3288387] Server failed to receive command: the remote procedural call between the MPS server and the MPS client failed, assuming client {PID: 3288769, Context ID: 0} exit
+[2026-11-21 12:04:39.408 Server 3288387] Client process 3288769 disconnected
+[2026-11-21 12:04:44.972 Server 3288387] Server has been notified to shutdown
+[2026-11-21 12:04:44.972 Server 3288387] Waiting for current clients to finish
+[2026-11-21 12:04:44.972 Server 3288387] Exiting

@@ -1,0 +1,50 @@
+== torch: --ignore-eos --max-new-tokens 256 --save-tokens /storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk/torch.json
+rc=0
+Prompt length 39, generate length 256, per-token latency 31.079 ms
+== mpk: --use-mirage --ignore-eos --max-new-tokens 256 --save-tokens /storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk/mpk.json
+rc=0
+Prompt length 39, generate length 473, per-token latency: 12.538 ms
+== mpk_long: --use-mirage --ignore-eos --max-new-tokens 480 --max-seq-length 512
+rc=0
+Prompt length 39, generate length 473, per-token latency: 12.544 ms
+== torch_long: --ignore-eos --max-new-tokens 480 --max-seq-length 512
+rc=0
+Prompt length 39, generate length 274, per-token latency 30.275 ms
+== mpk_prof: --use-mirage --ignore-eos --max-new-tokens 64 --profiling --trace-name /storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk/mpk_prof/trace
+rc=1
+Traceback (most recent call last):
+KeyError: (48, 0)
+== done /storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk
+/storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk:
+gpu.csv
+mirage_rev.txt
+mpk
+mpk.json
+mpk.log
+mpk_long
+mpk_long.log
+mpk_long.t0
+mpk_long.t1
+mpk_prof
+mpk_prof.log
+mpk_prof.t0
+mpk_prof.t1
+mpk.t0
+mpk.t1
+torch
+torch.json
+torch.log
+torch_long
+torch_long.log
+torch_long.t0
+torch_long.t1
+torch.t0
+torch.t1
+
+/storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk/mpk:
+kernel_0.cu
+kernel_metadata_rank0.json
+mpk_launcher_rank0.cpython-312-x86_64-linux-gnu.so
+task_graph_0.json
+task_graph_rank0.json
+test_rank0.cu

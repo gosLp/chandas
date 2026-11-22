@@ -1,0 +1,14 @@
+# upstream clones (fetch separately, see README)
+third_party/
+
+# large or regenerable run artifacts
+*.pt.trace.json
+task_graph_*.json
+kernel_0.cu
+test_rank0.cu
+*.so
+*.npy
+results/**/ts_*.bin
+results/**/bmb
+/boundary-*.out
+__pycache__/

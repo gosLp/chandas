@@ -1,0 +1,49 @@
+NVIDIA A100-SXM4-40GB (sm_80): 108 SMs, 108 blocks x 512 threads, L=144, reps=25, PDL=0, group=all
+NVIDIA A100-SXM4-40GB: chain of 144 layers, 108 blocks; median ms for the whole chain
+variant          K=2048   K=2944   K=4096   K=5760   K=8192     alpha us/layer   beta GB/s   checksum
+launch              3.156    4.590    8.477   15.589   28.811         9.96   1400145158   ok
+graph               2.929    4.367    8.236   15.349   28.589         8.35   1399861636   ok
+mega                2.495    4.140    7.489   14.296   27.604         5.49   1437264246   ok
+mega_pf64k          1.976    3.949    7.331   14.066   27.712         2.81   1411682471   ok
+mega_pf256k         2.691    4.584    7.942   14.900   28.981         6.65   1377952397   ok
+nodep               1.882    3.503    6.731   13.261   26.483         1.25   1468457159   differs (expected)
+
+cost of one edge over the no-boundary run, us = (median - nodep) / L
+bytes/layer (MB)     16.8     34.7     67.1    132.7    268.4
+launch               8.85     7.55    12.12    16.17    16.16
+graph                7.26     6.00    10.45    14.50    14.63
+mega                 4.26     4.43     5.26     7.19     7.78
+mega_pf64k           0.65     3.10     4.16     5.59     8.54
+mega_pf256k          5.61     7.51     8.41    11.39    17.35
+
+timestamped runs (one run each, us, layers 2 onward):
+  work   = a block's time computing one layer
+  idle   = a block's time between finishing layer l and starting work on layer l+1
+  gap    = time with no block working: first start of l+1 minus last finish of l
+           (negative means the layers overlapped, which would be a bug)
+  spread = last block's finish minus first block's finish within a layer
+  early  = for launched kernels, how long before its work started the block was already
+           resident on the GPU (entry to work start)
+      K variant            period     work     idle      gap   spread    early
+   2048 graph                18.7     16.1      2.6      1.4      2.2      0.1
+   2048 launch               20.0     16.1      3.9      2.5      2.4      0.1
+   2048 mega                 16.4     14.7      1.8      0.4      2.8      1.5
+   2048 mega_pf64k           13.4      8.6      4.8      0.8      4.3      4.4
+   2944 graph                30.3     27.1      3.3      1.4      3.8      0.2
+   2944 launch               31.9     27.1      4.8      2.9      3.9      0.2
+   2944 mega                 28.8     26.3      2.5      0.3      5.0      2.2
+   2944 mega_pf64k           27.4     22.2      5.3      0.5      7.1      4.9
+   4096 graph                57.2     52.7      4.6      1.5      6.4      0.1
+   4096 launch               58.9     52.7      6.2      3.0      6.5      0.1
+   4096 mega                 52.1     48.7      3.4      0.4      7.3      3.1
+   4096 mega_pf64k           50.8     45.6      5.2      0.3      8.7      4.9
+   5760 graph               106.6    101.2      5.5      1.4      7.9      0.2
+   5760 launch              108.3    101.2      7.1      3.0      7.9      0.2
+   5760 mega                 99.2     95.0      4.2      0.3      8.8      3.9
+   5760 mega_pf64k           97.5     91.8      5.7      0.3     10.5      5.4
+   8192 graph               198.5    189.7      8.8      1.4     15.4      0.2
+   8192 launch              200.1    189.6     10.4      3.0     15.4      0.2
+   8192 mega                191.5    184.1      7.4      0.3     17.7      7.1
+   8192 mega_pf64k          192.5    183.2      9.3      0.3     21.3      9.0
+
+results in /storage/users/pratheekps/experiment/compiler/VCORE/results/boundary-A100-SXM4-40GB-athena-1683285

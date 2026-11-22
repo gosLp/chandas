@@ -1,0 +1,76 @@
+{
+ "client": {
+  "t0": 1795290600.2045183,
+  "t1": 1795290601.4050808,
+  "start_call_s": 0.14349699020385742,
+  "stop_call_s": 3.5005037784576416,
+  "steps_in_window": 90,
+  "step_ms_unprofiled": 13.116975360446506,
+  "step_ms_profiled": 13.406900877363226
+ },
+ "workers": [
+  {
+   "file": "athena_3280034.async_llm.1795290601406927648.pt.trace.json",
+   "gpu_events": 0
+  },
+  {
+   "file": "rank0.1795290601819580556.pt.trace.json",
+   "steps_in_trace": 99,
+   "gpu_events_per_step": 526.020202020202,
+   "busy_ms_per_step": 13.090770576862374,
+   "span_ms_per_step": 13.418381056660353,
+   "cat_ms_per_step": {
+    "other": 0.6892204848485297,
+    "memcpy/memset": 0.0811443030303063,
+    "gemm": 12.24895107070699,
+    "attention": 0.10905897979797936
+   },
+   "cpu_ops_per_step": 119.16161616161617,
+   "kernel_launch_calls_per_step": 9.0,
+   "long_kernel_count": 99,
+   "span_over_profiled_step": 99.0847725929215,
+   "top": [
+    [
+     "ampere_bf16_s16816gemm_bf16_128x64_ldg8_f2f_stages_32x6_tn",
+     36.0,
+     5.370542222222196
+    ],
+    [
+     "ampere_bf16_s16816gemm_bf16_64x64_sliced1x2_ldg8_f2f_stages_64x6_tn",
+     72.0,
+     3.9365108585858706
+    ],
+    [
+     "void cutlass::Kernel2<cutlass_80_tensorop_bf16_s16816gemm_relu_bf16_64",
+     36.0,
+     1.4330917878787874
+    ],
+    [
+     "ampere_bf16_s16816gemm_bf16_64x64_sliced1x2_ldg8_f2f_stages_64x5_tn",
+     1.0,
+     0.8499418989898996
+    ],
+    [
+     "void flash::flash_fwd_splitkv_combine_kernel<Flash_fwd_kernel_traits<1",
+     36.0,
+     0.3510478686868702
+    ],
+    [
+     "void flash::flash_fwd_splitkv_kernel<Flash_fwd_kernel_traits<128, 64, ",
+     36.0,
+     0.3078164343434366
+    ],
+    [
+     "triton_per_fused_add_cat_index_select_mul_rms_norm_split_split_with_si",
+     72.0,
+     0.2555985454545453
+    ],
+    [
+     "triton_red_fused_fused_add_rms_norm_2",
+     36.0,
+     0.12290853535353695
+    ]
+   ]
+  }
+ ]
+}

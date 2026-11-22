@@ -1,0 +1,50 @@
+Input arguments: Namespace(use_mirage=True, max_num_batched_tokens=8, max_num_batched_requests=1, page_size=4096, max_num_pages=16, output_dir='/storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk/mpk_prof', trace_name='/storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk/mpk_prof/trace', profiling=True, spec_decode=None, ngram_size=3, max_seq_length=512, spec_length=3, model_path=None, model='Qwen/Qwen3-8B', use_cutlass_kernel=True, ignore_eos=True, max_new_tokens=64, temperature=0.0, top_p=1.0, do_sample=False, save_tokens=None, prompt='Give me a short introduction to large language model.', split_kv_cache=False)
+world_size(1) rank(0)
+Loading checkpoint shards:   0%|          | 0/5 [00:00<?, ?it/s]Loading checkpoint shards:  20%|██        | 1/5 [00:00<00:01,  2.01it/s]Loading checkpoint shards:  40%|████      | 2/5 [00:00<00:01,  2.02it/s]Loading checkpoint shards:  60%|██████    | 3/5 [00:01<00:01,  2.00it/s]Loading checkpoint shards:  80%|████████  | 4/5 [00:01<00:00,  2.17it/s]Loading checkpoint shards: 100%|██████████| 5/5 [00:02<00:00,  2.92it/s]Loading checkpoint shards: 100%|██████████| 5/5 [00:02<00:00,  2.46it/s]
+/storage/users/pratheekps/experiment/mirage-pwf-a100-cu128/python/mirage/../../include/mirage/persistent_kernel/persistent_kernel.cuh(283): warning #177-D: variable "step_advance" was declared but never referenced
+        int step_advance = num_tokens;
+            ^
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+/storage/users/pratheekps/experiment/mirage-pwf-a100-cu128/python/mirage/../../include/mirage/persistent_kernel/persistent_kernel.cuh(1038): warning #177-D: variable "_trace_t" was declared but never referenced
+        bool _trace_t =
+             ^
+
+/storage/users/pratheekps/experiment/mirage-pwf-a100-cu128/python/mirage/../../include/mirage/persistent_kernel/persistent_kernel.cuh(836): warning #20054-D: dynamic initialization is not supported for a function-scope static __shared__ variable within a __device__/__global__ function
+    __attribute__((shared)) TaskDesc task_descs[TASK_DESCS_BUFFER_LENGTH];
+                                     ^
+
+/storage/users/pratheekps/experiment/mirage-pwf-a100-cu128/python/mirage/../../include/mirage/persistent_kernel/tasks/ampere/multitoken_paged_attention_32_64.cuh(219): warning #177-D: variable "s_m_buffer" was declared but never referenced
+    float *s_m_buffer = reinterpret_cast<float *>(smem + S_M_BUFFER_OFFSET);
+           ^
+          detected during instantiation of "void kernel::multitoken_paged_attention_task_impl<T,NUM_QO_HEADS,NUM_KV_HEADS,KV_CACHE_STRIDE,QKV_STRIDE,O_STRIDE,HEAD_DIM,MAX_SEQ_LEN,PAGE_SIZE,MAX_TOKENS>(const void *, void *, void *, void *, const int *, const int *, const int *, const int *, int16_t, __nv_bool, __nv_bool, const void *, const void *, const void *, const void *, float, float) [with T=bfloat16, NUM_QO_HEADS=4, NUM_KV_HEADS=1, KV_CACHE_STRIDE=1024, QKV_STRIDE=6144, O_STRIDE=4096, HEAD_DIM=128, MAX_SEQ_LEN=512, PAGE_SIZE=4096, MAX_TOKENS=8]" at line 1212 of /tmp/tmpfuewiiyx/test.cu
+
+/storage/users/pratheekps/experiment/mirage-pwf-a100-cu128/python/mirage/../../include/mirage/persistent_kernel/tasks/ampere/multitoken_paged_attention_32_64.cuh(220): warning #177-D: variable "s_d_buffer" was declared but never referenced
+    float *s_d_buffer = reinterpret_cast<float *>(smem + S_D_BUFFER_OFFSET);
+           ^
+          detected during instantiation of "void kernel::multitoken_paged_attention_task_impl<T,NUM_QO_HEADS,NUM_KV_HEADS,KV_CACHE_STRIDE,QKV_STRIDE,O_STRIDE,HEAD_DIM,MAX_SEQ_LEN,PAGE_SIZE,MAX_TOKENS>(const void *, void *, void *, void *, const int *, const int *, const int *, const int *, int16_t, __nv_bool, __nv_bool, const void *, const void *, const void *, const void *, float, float) [with T=bfloat16, NUM_QO_HEADS=4, NUM_KV_HEADS=1, KV_CACHE_STRIDE=1024, QKV_STRIDE=6144, O_STRIDE=4096, HEAD_DIM=128, MAX_SEQ_LEN=512, PAGE_SIZE=4096, MAX_TOKENS=8]" at line 1212 of /tmp/tmpfuewiiyx/test.cu
+
+/storage/users/pratheekps/experiment/mirage-pwf-a100-cu128/python/mirage/../../include/mirage/persistent_kernel/tasks/ampere/multitoken_paged_attention_32_64.cuh(221): warning #177-D: variable "s_o_buffer" was declared but never referenced
+    float *s_o_buffer = reinterpret_cast<float *>(smem + S_O_BUFFER_OFFSET);
+           ^
+          detected during instantiation of "void kernel::multitoken_paged_attention_task_impl<T,NUM_QO_HEADS,NUM_KV_HEADS,KV_CACHE_STRIDE,QKV_STRIDE,O_STRIDE,HEAD_DIM,MAX_SEQ_LEN,PAGE_SIZE,MAX_TOKENS>(const void *, void *, void *, void *, const int *, const int *, const int *, const int *, int16_t, __nv_bool, __nv_bool, const void *, const void *, const void *, const void *, float, float) [with T=bfloat16, NUM_QO_HEADS=4, NUM_KV_HEADS=1, KV_CACHE_STRIDE=1024, QKV_STRIDE=6144, O_STRIDE=4096, HEAD_DIM=128, MAX_SEQ_LEN=512, PAGE_SIZE=4096, MAX_TOKENS=8]" at line 1212 of /tmp/tmpfuewiiyx/test.cu
+
+[MPK INIT] Total tasks: 14316, Total events: 2334
+sm_cnt:  108
+Compiling megakernel using the following command line:
+['/packages/cuda/12.8.1/bin/nvcc', '/tmp/tmpfuewiiyx/test.cu', '-O3', '-lineinfo', '-I/home/users/pratheekps/miniconda3/envs/mirage-a100-cu128/include/python3.12', '-I/storage/users/pratheekps/experiment/mirage-pwf-a100-cu128/python/mirage/../../include', '-I/storage/users/pratheekps/experiment/mirage-pwf-a100-cu128/python/mirage/../../include/mirage/persistent_kernel', '-I/storage/users/pratheekps/experiment/mirage-pwf-a100-cu128/python/mirage/../../deps/cutlass/include', '-I/storage/users/pratheekps/experiment/mirage-pwf-a100-cu128/python/mirage/../../deps/cutlass/tools/util/include', '-I/storage/users/pratheekps/experiment/mirage-pwf-a100-cu128/python/mirage/../../deps/json/include', '-DMAX_WORKER_PER_SCHEDULER=3', '-DMIRAGE_USE_CUTLASS_KERNEL=1', '-gencode=arch=compute_80,code=sm_80', '-shared', '-std=c++17', '-rdc=false', '-use_fast_math', '-lcuda', '-lcudart', '-lstdc++fs', '-Xcompiler=-fPIC', '--expt-relaxed-constexpr', '-o', '/tmp/tmpfuewiiyx/test.cpython-312-x86_64-linux-gnu.so', '-DMPK_TARGET_CC=80', '-DMIRAGE_BACKEND_USE_CUDA', '-DMODE_OFFLINE', '-DMPK_MAX_NUM_BATCHED_REQUESTS=1', '-DMPK_MAX_NUM_BATCHED_TOKENS=8', '-DMPK_MAX_NUM_PAGES=16', '-DMPK_PAGE_SIZE=4096', '-DMPK_MAX_SEQ_LENGTH=512', '-DMPK_ENABLE_PROFILING']
+Saved compiled kernel to: /storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk/mpk_prof/mpk_launcher_rank0.cpython-312-x86_64-linux-gnu.so
+Finished megakernel compilation...
+worker kernel & scheduler kernel
+smem size: 163840
+Finished Launching Persistent Kernel (Async)
+Traceback (most recent call last):
+  File "/storage/users/pratheekps/experiment/mirage-pwf-a100-cu128/demo/qwen3/demo.py", line 846, in <module>
+    mpk()
+  File "/storage/users/pratheekps/experiment/mirage-pwf-a100-cu128/python/mirage/mpk/persistent_kernel.py", line 3166, in __call__
+    export_to_perfetto_trace(
+  File "/storage/users/pratheekps/experiment/mirage-pwf-a100-cu128/python/mirage/mpk/profiler_persistent.py", line 171, in export_to_perfetto_trace
+    tid = tid_map[(block_idx, group_idx)]
+          ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+KeyError: (48, 0)

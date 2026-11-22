@@ -1,0 +1,59 @@
+== mpk_L128: --use-mirage --ignore-eos --max-new-tokens 4000 --max-seq-length 128 --save-tokens /storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk/mpk_L128.json
+rc=0
+Prompt length 39, generate length 89, per-token latency: 9.615 ms
+== mpk_L256: --use-mirage --ignore-eos --max-new-tokens 4000 --max-seq-length 256 --save-tokens /storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk/mpk_L256.json
+rc=0
+Prompt length 39, generate length 217, per-token latency: 11.430 ms
+== mpk_L384: --use-mirage --ignore-eos --max-new-tokens 4000 --max-seq-length 384 --save-tokens /storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk/mpk_L384.json
+rc=0
+Prompt length 39, generate length 345, per-token latency: 12.141 ms
+== mpk_L512: --use-mirage --ignore-eos --max-new-tokens 4000 --max-seq-length 512 --save-tokens /storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk/mpk_L512.json
+rc=0
+Prompt length 39, generate length 473, per-token latency: 12.551 ms
+== mpk_L768: --use-mirage --ignore-eos --max-new-tokens 4000 --max-seq-length 768 --save-tokens /storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk/mpk_L768.json
+rc=0
+Prompt length 39, generate length 729, per-token latency: 13.071 ms
+== mpk_L1024: --use-mirage --ignore-eos --max-new-tokens 4000 --max-seq-length 1024 --save-tokens /storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk/mpk_L1024.json
+rc=0
+Prompt length 39, generate length 985, per-token latency: 13.460 ms
+== done /storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk
+/storage/users/pratheekps/experiment/compiler/VCORE/results/2026-11-21-athena-mpk:
+gpu.csv
+mirage_rev.txt
+mpk
+mpk.json
+mpk_L1024
+mpk_L1024.json
+mpk_L1024.log
+mpk_L1024.t0
+mpk_L1024.t1
+mpk_L128
+mpk_L128.json
+mpk_L128.log
+mpk_L128.t0
+mpk_L128.t1
+mpk_L256
+mpk_L256.json
+mpk_L256.log
+mpk_L256.t0
+mpk_L256.t1
+mpk_L384
+mpk_L384.json
+mpk_L384.log
+mpk_L384.t0
+mpk_L384.t1
+mpk_L512
+mpk_L512.json
+mpk_L512.log
+mpk_L512.t0
+mpk_L512.t1
+mpk_L768
+mpk_L768.json
+mpk_L768.log
+mpk_L768.t0
+mpk_L768.t1
+mpk.log
+mpk_long
+mpk_long.log
+mpk_long.t0
+mpk_long.t1
