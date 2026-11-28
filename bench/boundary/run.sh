@@ -8,24 +8,11 @@
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
+source "$ROOT/bench/common_env.sh"
 
-if ! command -v nvcc >/dev/null 2>&1; then
-  for init in /usr/share/Modules/init/bash /etc/profile.d/modules.sh /etc/profile.d/lmod.sh \
-              /usr/share/lmod/lmod/init/bash; do
-    [ -f "$init" ] && source "$init" && break
-  done
-  for m in ${CUDA_MODULE:-} cuda/12.8 cuda CUDA cudatoolkit; do
-    module load "$m" >/dev/null 2>&1 && command -v nvcc >/dev/null 2>&1 && break
-  done
-fi
-if ! command -v nvcc >/dev/null 2>&1; then
-  echo "nvcc not found. Load a CUDA toolkit first (module avail cuda), or set CUDA_MODULE=<name>." >&2
-  exit 1
-fi
+chandas_load_cuda || exit 1
 
-export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
-FIRST_GPU="${CUDA_VISIBLE_DEVICES%%,*}"
-q() { nvidia-smi -i "$FIRST_GPU" --query-gpu="$1" --format=csv,noheader 2>/dev/null | head -1; }
+q() { chandas_query_gpu "$1"; }
 GPU_NAME="$(q name)"; CAP="$(q compute_cap)"
 [ -z "$CAP" ] && { echo "could not query the GPU with nvidia-smi" >&2; exit 1; }
 CAPN="${CAP/./}"
@@ -64,7 +51,7 @@ if timeout 1500 "$BIN" -g all -ts "$OUT" "$@" > "$OUT/bmb.jsonl" 2> "$OUT/run.lo
 else
   echo "combined run failed (exit $?), see run.log; retrying per group" | tee -a "$OUT/env.txt"
   mv "$OUT/bmb.jsonl" "$OUT/bmb_failed_combined.jsonl"; rm -f "$OUT"/ts_K*.bin
-  groups="base"; [ "$PDL" = 1 ] && groups="base pdl gpdl"
+  groups="base dyn"; [ "$PDL" = 1 ] && groups="base dyn pdl gpdl"
   for g in $groups; do
     if timeout 1500 "$BIN" -g "$g" -ts "$OUT" "$@" > "$OUT/bmb_$g.jsonl" 2>> "$OUT/run.log"; then
       cat "$OUT/bmb_$g.jsonl" >> "$OUT/bmb.jsonl"; echo "group $g: ok" >> "$OUT/env.txt"
@@ -76,6 +63,11 @@ fi
 cat "$OUT/run.log" >&2
 [ -s "$OUT/bmb.jsonl" ] || { echo "no results" >&2; exit 1; }
 
-PY="$(command -v python3 || command -v python)"
+PY=""
+for cand in "$(command -v python3 2>/dev/null)" /usr/bin/python3 "$(command -v python 2>/dev/null)" /usr/bin/python; do
+  if [ -n "$cand" ] && "$cand" -c 'import sys' >/dev/null 2>&1; then
+    PY="$cand"; break
+  fi
+done
 if [ -n "$PY" ]; then "$PY" "$HERE/analyze.py" "$OUT" | tee "$OUT/summary.txt"; fi
 echo; echo "results in $OUT"

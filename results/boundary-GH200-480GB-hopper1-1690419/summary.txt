@@ -1,0 +1,78 @@
+NVIDIA GH200 480GB: chain of 144 layers, 132 blocks; median ms for the whole chain
+variant          K=2048   K=2944   K=4096   K=5760   K=8192     alpha us/layer   beta GB/s   checksum
+launch              1.355    2.455    3.695    6.699   12.559         5.37        3269   ok
+graph               1.189    2.287    3.480    6.483   12.350         4.14        3281   ok
+pdl_end             1.136    2.235    3.425    6.427   12.283         3.78        3285   ok
+pdl                 1.139    2.221    3.455    6.413   12.319         3.75        3276   ok
+pdl_pf64k           1.213    2.512    3.788    6.694   12.595         5.24        3250   ok
+pdl_pf256k          1.142    3.487    4.744    7.666   13.544         8.97        3103   ok
+graph_pdl           1.073    2.172    3.366    6.364   12.224         3.35        3284   ok
+graph_pdl_pf64k     1.146    2.453    3.700    6.667   12.550         4.76        3241   ok
+mega                1.117    2.356    3.452    6.617   12.552         3.87        3211   ok
+mega_pf64k          1.089    2.334    3.324    6.533   12.307         3.76        3270   ok
+mega_pf256k         1.044    2.422    3.449    6.528   12.506         3.81        3225   ok
+nodep               0.960    2.085    3.041    6.078   11.615         2.77        3435   differs (expected)
+
+cost of one edge over the no-boundary run, us = (median - nodep) / L
+bytes/layer (MB)     16.8     34.7     67.1    132.7    268.4
+launch               2.74     2.57     4.54     4.31     6.56
+graph                1.59     1.40     3.05     2.81     5.10
+pdl_end              1.22     1.04     2.67     2.42     4.64
+pdl                  1.24     0.95     2.88     2.32     4.89
+pdl_pf64k            1.76     2.96     5.19     4.28     6.81
+pdl_pf256k           1.26     9.74    11.83    11.03    13.39
+graph_pdl            0.79     0.60     2.26     1.98     4.23
+graph_pdl_pf64k      1.30     2.55     4.57     4.09     6.50
+mega                 1.09     1.88     2.85     3.74     6.50
+mega_pf64k           0.90     1.73     1.96     3.16     4.81
+mega_pf256k          0.58     2.34     2.83     3.12     6.19
+
+timestamped runs (one run each, us, layers 2 onward):
+  work   = a block's time computing one layer
+  idle   = a block's time between finishing layer l and starting work on layer l+1
+  gap    = time with no block working: first start of l+1 minus last finish of l
+           (negative means the layers overlapped, which would be a bug)
+  spread = last block's finish minus first block's finish within a layer
+  early  = for launched kernels, how long before its work started the block was already
+           resident on the GPU (entry to work start)
+      K variant            period     work     idle      gap   spread    early
+   2048 graph                 8.4      6.4      1.9      1.2      1.3      0.1
+   2048 graph_pdl             7.5      6.4      1.1      0.4      1.3      6.6
+   2048 launch                9.5      6.4      3.1      2.4      1.3      0.1
+   2048 mega                  7.7      6.7      1.0      0.2      1.3      0.8
+   2048 mega_pf64k            7.5      5.2      2.4      0.5      2.0      2.1
+   2048 pdl                   8.0      6.6      1.4      0.7      1.3      7.2
+   2048 pdl_end               8.0      6.4      1.6      0.8      1.3      0.1
+   2048 pdl_pf64k             8.5      7.2      1.2      0.7      1.1      7.7
+   2944 graph                16.0     13.7      2.3      1.2      1.9      0.1
+   2944 graph_pdl            15.1     13.7      1.4      0.4      1.8     14.2
+   2944 launch               17.1     13.7      3.4      2.4      1.8      0.1
+   2944 mega                 16.3     15.0      1.4      0.2      1.9      1.1
+   2944 mega_pf64k           16.1     12.2      3.9      0.2      5.5      3.7
+   2944 pdl                  15.5     13.8      1.7      0.7      1.9     14.7
+   2944 pdl_end              15.6     13.7      1.9      0.8      1.9      0.1
+   2944 pdl_pf64k            17.5     15.7      1.8      0.7      2.3     16.7
+   4096 graph                24.3     21.4      2.8      1.2      2.9      0.1
+   4096 graph_pdl            23.4     21.5      1.9      0.4      2.8     22.5
+   4096 launch               25.7     21.4      4.3      2.7      2.8      0.1
+   4096 mega                 23.9     22.1      1.8      0.2      2.7      1.6
+   4096 mega_pf64k           23.0     20.3      2.7      0.2      3.5      2.5
+   4096 pdl                  24.1     21.9      2.2      0.7      2.8     23.2
+   4096 pdl_end              23.8     21.4      2.4      0.8      2.9      0.1
+   4096 pdl_pf64k            26.4     24.1      2.2      0.7      2.9     25.6
+   5760 graph                45.1     41.6      3.5      1.2      3.9      0.1
+   5760 graph_pdl            44.3     41.7      2.6      0.4      3.9     43.4
+   5760 launch               46.6     41.6      5.0      2.7      3.8      0.1
+   5760 mega                 45.9     43.5      2.4      0.2      3.8      2.2
+   5760 mega_pf64k           45.3     42.1      3.2      0.2      4.7      3.0
+   5760 pdl                  44.6     41.7      2.8      0.7      3.8     43.7
+   5760 pdl_end              44.7     41.6      3.1      0.8      3.8      0.1
+   5760 pdl_pf64k            46.6     43.6      2.9      0.7      4.0     45.7
+   8192 graph                85.8     80.6      5.2      1.2      7.1      0.1
+   8192 graph_pdl            84.9     80.6      4.3      0.4      7.1     84.0
+   8192 launch               87.3     80.5      6.8      2.7      7.1      0.1
+   8192 mega                 87.2     82.9      4.3      0.3      7.0      4.0
+   8192 mega_pf64k           85.5     81.1      4.4      0.3      7.0      4.1
+   8192 pdl                  85.5     80.9      4.6      0.7      7.1     84.7
+   8192 pdl_end              85.4     80.5      4.9      0.8      7.1      0.1
+   8192 pdl_pf64k            87.6     82.9      4.7      0.7      7.2     86.7

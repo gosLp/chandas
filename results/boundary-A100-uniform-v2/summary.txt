@@ -1,0 +1,69 @@
+NVIDIA A100-SXM4-40GB: chain of 144 layers, 108 blocks; median ms for the whole chain
+variant                K=2048   K=2944   K=4096   K=5760   K=8192     alpha us/layer   beta GB/s   checksum
+launch                    2.725    4.450    8.086   14.895   28.298         7.69        1414   ok
+graph                     2.545    4.239    7.864   14.672   28.092         6.27        1415   ok
+mega                      2.336    4.110    7.557   14.342   27.847         4.78        1419   ok
+mega_pf64k                1.890    3.928    7.391   14.195   27.635         2.85        1412   ok
+mega_pf256k               2.390    4.564    7.870   14.907   29.130         5.37        1361   ok
+mega_pf_adapt             2.111    3.901    7.288   14.043   27.453         3.35        1429   ok
+mega_pf_adapt128          2.111    3.902    7.286   14.037   27.408         3.41        1431   ok
+mega_steal                3.084    4.954    7.770   14.270   29.951         6.42        1351   ok
+mega_steal_pf             3.032    4.851    7.621   14.231   29.868         5.79        1350   ok
+nodep                     1.806    3.486    6.748   13.233   26.532         0.92        1463   differs (expected)
+
+cost of one edge over the no-boundary run, us = (median - nodep) / L
+bytes/layer (MB)           16.8     34.7     67.1    132.7    268.4
+launch                     6.38     6.70     9.29    11.54    12.26
+graph                      5.13     5.23     7.75     9.99    10.83
+mega                       3.68     4.34     5.62     7.70     9.13
+mega_pf64k                 0.58     3.07     4.46     6.68     7.66
+mega_pf256k                4.05     7.49     7.79    11.62    18.04
+mega_pf_adapt              2.12     2.88     3.75     5.63     6.40
+mega_pf_adapt128           2.11     2.89     3.73     5.58     6.09
+mega_steal                 8.88    10.20     7.10     7.20    23.74
+mega_steal_pf              8.51     9.48     6.06     6.93    23.17
+
+timestamped runs (one run each, us, layers 2 onward):
+  work   = a block's time computing one layer
+  idle   = a block's time between finishing layer l and starting work on layer l+1
+  gap    = time with no block working: first start of l+1 minus last finish of l
+           (negative means the layers overlapped, which would be a bug)
+  spread = last block's finish minus first block's finish within a layer
+  early  = for launched kernels, how long before its work started the block was already
+           resident on the GPU (entry to work start)
+      K variant                  period     work     idle      gap   spread    early
+   2048 graph                      17.7     14.7      3.0      1.8      2.4      0.1
+   2048 launch                     19.0     14.8      4.1      2.8      2.4      0.1
+   2048 mega                       16.2     14.3      1.9      0.4      3.0      1.4
+   2048 mega_pf64k                 13.0      8.3      4.7      0.7      4.6      4.1
+   2048 mega_pf_adapt              14.6     10.3      4.3      0.4      5.3      3.7
+   2048 mega_steal                 21.3     19.7      1.6      0.4      2.4      1.1
+   2048 mega_steal_pf              21.0     18.2      2.7      0.4      3.9      2.2
+   2944 graph                      29.4     25.8      3.6      1.7      4.3      0.1
+   2944 launch                     30.9     25.8      5.2      3.2      4.3      0.1
+   2944 mega                       28.5     26.0      2.6      0.3      5.4      2.0
+   2944 mega_pf64k                 27.2     22.1      5.2      0.3      7.1      4.5
+   2944 mega_pf_adapt              27.0     23.5      3.5      0.3      5.4      2.9
+   2944 mega_steal                 34.2     31.9      2.3      0.3      4.6      1.8
+   2944 mega_steal_pf              33.6     30.3      3.3      0.4      5.5      2.7
+   4096 graph                      54.7     49.9      4.8      1.8      6.2      0.1
+   4096 launch                     56.2     50.0      6.2      3.2      6.2      0.1
+   4096 mega                       52.4     49.1      3.3      0.2      6.9      2.7
+   4096 mega_pf64k                 51.3     45.9      5.4      0.2      8.7      4.8
+   4096 mega_pf_adapt              50.5     46.1      4.4      0.4      7.2      3.8
+   4096 mega_steal                 54.0     51.4      2.5      0.3      6.2      2.0
+   4096 mega_steal_pf              52.9     49.4      3.5      0.4      6.5      2.9
+   5760 graph                     101.9     96.2      5.7      1.8      8.4      0.1
+   5760 launch                    103.5     96.2      7.3      3.3      8.4      0.1
+   5760 mega                       99.5     95.4      4.1      0.3      8.6      3.5
+   5760 mega_pf64k                 98.4     92.7      5.8      0.3     10.4      5.1
+   5760 mega_pf_adapt              97.4     92.2      5.3      0.3      9.2      4.7
+   5760 mega_steal                 99.1     94.7      4.4      0.3     10.8      3.8
+   5760 mega_steal_pf              98.8     93.1      5.7      0.2     11.8      5.1
+   8192 graph                     195.1    184.9     10.2      1.8     18.6      0.1
+   8192 launch                    196.5    184.8     11.7      3.3     18.6      0.1
+   8192 mega                      193.3    185.5      7.9      0.2     18.0      7.3
+   8192 mega_pf64k                192.1    182.7      9.4      0.2     20.1      8.7
+   8192 mega_pf_adapt             190.7    181.7      9.0      0.3     18.6      8.4
+   8192 mega_steal                208.3    202.8      5.5      0.3     13.0      5.0
+   8192 mega_steal_pf             207.3    200.8      6.5      0.3     14.1      5.9

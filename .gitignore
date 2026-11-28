@@ -12,3 +12,11 @@ results/**/ts_*.bin
 results/**/bmb
 /boundary-*.out
 __pycache__/
+
+# Keep unpublished paper manuscripts local (do not publish to public git)
+paper/*.tex
+paper/*.pdf
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/missfont.log

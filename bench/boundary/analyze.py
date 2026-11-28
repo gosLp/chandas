@@ -22,8 +22,10 @@ for r in rows:  # launch and nodep can appear once per group run; keep the first
     by[r["variant"]].setdefault(r["K"], r)
 L, B = rows[0]["L"], rows[0]["blocks"]
 Ks = sorted({r["K"] for r in rows})
-order = [v for v in ("launch", "graph", "pdl_end", "pdl", "pdl_pf64k", "pdl_pf256k", "graph_pdl",
-                     "graph_pdl_pf64k", "mega", "mega_pf64k", "mega_pf256k", "nodep") if v in by]
+order = [v for v in ("launch", "graph", "pdl_end", "pdl", "pdl_pf64k", "pdl_late_pf64k",
+                     "pdl_pf256k", "graph_pdl", "graph_pdl_pf64k", "graph_pdl_late_pf64k",
+                     "mega", "mega_pf64k", "mega_pf256k", "mega_pf_adapt", "mega_pf_adapt128",
+                     "mega_steal", "mega_steal_pf", "mega_hsteal", "mega_hsteal_pf", "nodep") if v in by]
 order += [v for v in by if v not in order]
 
 
@@ -36,7 +38,7 @@ def fit(xs, ys):
 
 
 print(f"{rows[0].get('gpu', '?')}: chain of {L} layers, {B} blocks; median ms for the whole chain")
-print(f"{'variant':16s} " + " ".join(f"K={k:<6d}" for k in Ks) + "   alpha us/layer   beta GB/s   checksum")
+print(f"{'variant':22s} " + " ".join(f"K={k:<6d}" for k in Ks) + "   alpha us/layer   beta GB/s   checksum")
 ref = {k: r["checksum"] for k, r in by["launch"].items()}
 for v in order:
     ks = [k for k in Ks if k in by[v]]
@@ -45,15 +47,15 @@ for v in order:
     slope, icpt = fit(xs, ys) if len(ks) > 1 else (float("nan"), float("nan"))
     ok = all(abs(by[v][k]["checksum"] - ref[k]) <= 1e-3 * abs(ref[k]) for k in ks)
     tag = "ok" if ok else ("differs (expected)" if v == "nodep" else "WRONG RESULT")
-    print(f"{v:16s} " + " ".join(f"{by[v][k]['median_ms']:8.3f}" if k in by[v] else "       -" for k in Ks)
+    print(f"{v:22s} " + " ".join(f"{by[v][k]['median_ms']:8.3f}" if k in by[v] else "       -" for k in Ks)
           + f"   {icpt:10.2f}   {1e-3 / slope if slope == slope and slope > 0 else float('nan'):9.0f}   {tag}")
 
 print("\ncost of one edge over the no-boundary run, us = (median - nodep) / L")
-print(f"{'bytes/layer (MB)':16s} " + " ".join(f"{k * k * 4 / 1e6:8.1f}" for k in Ks))
+print(f"{'bytes/layer (MB)':22s} " + " ".join(f"{k * k * 4 / 1e6:8.1f}" for k in Ks))
 for v in order:
     if v == "nodep":
         continue
-    print(f"{v:16s} " + " ".join(
+    print(f"{v:22s} " + " ".join(
         f"{(by[v][k]['median_ms'] - by['nodep'][k]['median_ms']) / L * 1e3:8.2f}" if k in by[v] else "       -"
         for k in Ks))
 
@@ -67,7 +69,7 @@ if files:
     print("  spread = last block's finish minus first block's finish within a layer")
     print("  early  = for launched kernels, how long before its work started the block was already")
     print("           resident on the GPU (entry to work start)")
-    print(f"  {'K':>5s} {'variant':16s} {'period':>8s} {'work':>8s} {'idle':>8s} {'gap':>8s} {'spread':>8s} {'early':>8s}")
+    print(f"  {'K':>5s} {'variant':22s} {'period':>8s} {'work':>8s} {'idle':>8s} {'gap':>8s} {'spread':>8s} {'early':>8s}")
 for f in files:
     name = os.path.basename(f)[:-4]
     _, k, v = name.split("_", 2)
@@ -75,7 +77,7 @@ for f in files:
     with open(f, "rb") as fh:
         a.frombytes(fh.read())
     if len(a) != L * B * 3 or 0 in a:
-        print(f"  {k[1:]:>5s} {v:16s} incomplete timestamps, skipped")
+        print(f"  {k[1:]:>5s} {v:22s} incomplete timestamps, skipped")
         continue
     T = lambda l, b, i: a[(l * B + b) * 3 + i]  # noqa: E731
     mean = lambda xs: sum(xs) / len(xs)  # noqa: E731
@@ -88,4 +90,4 @@ for f in files:
     gap = mean([min(starts[l + 1]) - max(ends[l]) for l in range(2, L - 1)]) / 1e3
     spread = mean([max(ends[l]) - min(ends[l]) for l in ls]) / 1e3
     period = (min(starts[L - 1]) - min(starts[2])) / (L - 3) / 1e3
-    print(f"  {k[1:]:>5s} {v:16s} {period:8.1f} {work:8.1f} {idle:8.1f} {gap:8.1f} {spread:8.1f} {early:8.1f}")
+    print(f"  {k[1:]:>5s} {v:22s} {period:8.1f} {work:8.1f} {idle:8.1f} {gap:8.1f} {spread:8.1f} {early:8.1f}")

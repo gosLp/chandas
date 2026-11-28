@@ -1,0 +1,2 @@
+Emitted results/moe-A100-phase2/vcore_moe_generated.cu for NVIDIA A100-SXM4-40GB (sm_80)
+Compiler lowering histogram: {'mega_pf_adapt': 24, 'mega_steal_pf': 23}

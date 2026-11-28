@@ -1,90 +1,131 @@
-# VCORE
+# Chandas
 
-Measurements toward a representation of GPU work that carries cost and resource use, not
-only dependence. The working question: where does a batch-1 LLM decode step lose time
-relative to the memory-bandwidth floor, and which of those losses a better representation
-could let an optimizer remove.
+**A Resource- and Skew-Aware Execution IR for Dynamic GPU Workloads.**
+
+Named after *Chandas* (*छन्दस्*), the Vedic science of meter and rhythmic timing bounds, **Chandas** is a GPU execution compiler and IR that carries **hardware resource vectors, runtime irregularity/skew, first-class execution boundaries, and spatial SM/L2 partitions**—not only dataflow dependence.
 
 ## Layout
 
-- `bench/boundary/` is the dependency-edge microbenchmark. Self-contained (one `.cu`, a
-  run script, a Slurm script, a standard-library analysis script) and portable.
-- `bench/*.py`, `bench/run_*.sh` are the serving and megakernel measurements (vLLM 0.34 and
-  Mirage MPK on Qwen3-8B). These have paths and environments specific to the `athena` node.
-- `results/` holds one directory per run. Large raw files (profiler traces, MPK task graphs,
-  per-block timestamp dumps) are not tracked.
-- `logs/` holds the run logs.
+- `slurm/` — Single-job Slurm batch templates (`run_h200_suite.sbatch`, `run_blackwell_suite.sbatch`), login-node CuTe setup (`setup_login_node.sh`), and multi-GPU NVLink guide (`README.md`).
+- `paper/` — H200/Blackwell experiment checklist (`B100_H200_CHECKLIST.md`; unpublished `.tex`/`.pdf` manuscripts are excluded from git via `.gitignore`).
+- `pitch/` — Seed investor pitch deck (`Chandas_Pitch_Deck.pptx`, builder `build_pitch_deck.py`, speaker notes `Chandas_Pitch_Deck.md`).
+- `docs/research_direction.md` — Research thesis, real-silicon empirical synthesis (A100 + GH200), IR specification, related-work positioning, and paper roadmap.
+- `chandas/` — Executable Python prototype (standard library only) of the Chandas IR (`ir.py`), hardware specs (`hardware.py`), mechanistic cost & resource model (`cost.py`), hybrid boundary/co-scheduling optimizer (`optimizer.py`), LLM workload builders (`workloads.py`), **Chandas-to-CUDA & Chandas-to-CuTe TensorCore backends** (`codegen.py`, `codegen_cute.py`), and **Serving Cloud $/1M-token Economics Engine** (`economics.py`).
+- `tests/` — Unit tests (`test_chandas_ir.py`), **20-regime real-silicon boundary validation** (`test_empirical_validation.py`), **MoE CUDA validation** (`test_moe_validation.py`), **SOTA CuTe shootout + economics validation** (`test_cute_and_economics.py`), and **Phase 3 real-silicon validation (GH200 PDL, 4× A100 NV4 TP=4, A100+GH200 Co-Scheduling)** (`test_phase3_validation.py`).
+- `bench/moe_codegen/` — End-to-end Chandas IR $\to$ CUDA/CuTe compiler drivers (`compile_moe.py`, `run_moe.sh`, `run_cute_shootout.sh`, `shootout_baselines.py`, `summarize_shootout.py`) and serving ROI calculator (`bench/serving_roi.py`).
+- `bench/tp4_overlap/` — Real 4-GPU NVLink (`NV4`) TP=4 Qwen3-8B CuTe TensorCore engine (`chandas_tp4.cu`, `run_tp4.sh`).
+- `bench/cosched/` — Real SM- & L2-partitioned Prefill+Decode CuTe co-execution engine (`chandas_cosched.cu`, `run_cosched.sh`).
+- `bench/boundary/` — Portable CUDA dependency-edge & irregularity microbenchmark (`bmb.cu`, `run.sh`, `boundary.sbatch`, `analyze.py`). Supports `launch`, `graph`, Hopper/Blackwell `pdl`/`graph_pdl`, persistent `mega`, static/adaptive cross-edge weight prefetch (`mega_pf64k`, `mega_pf_adapt`), dynamic fine-grained work-stealing (`mega_steal`, `mega_steal_pf`), and rotating per-layer skew injection (`-skew PCT:MULT`).
+- `bench/*.py`, `bench/run_*.sh` — Serving and megakernel measurements (vLLM, MPS, Mirage MPK on Qwen3-8B), plus `analyze_mpk_len.py` and `chandas_demo.py`.
+- `results/` — Measured runs on `athena` (A100-SXM4-40GB, `sm_80`) and `hopper1` (GH200-480GB, `sm_90`).
 
-## Boundary benchmark
+## Quick Start (Tests & Optimizer Demo)
 
-A chain of 144 dependent matrix-vector products, each reading its own weights from device
-memory, so the chain is bandwidth-bound like batch-1 decode. The same tile code runs under
-each way of expressing the edge between layers:
+Standard library only (Python 3.6+):
 
-| variant | edge mechanism |
-|---|---|
-| `launch` | one kernel launch per layer from the host |
-| `graph` | the same launches in a CUDA graph |
-| `mega` | one persistent kernel, an atomic counter per layer |
-| `mega_pf64k`, `mega_pf256k` | as `mega`, each block touches part of its next tile's weights before waiting |
-| `nodep` | one persistent kernel with no waits (wrong answer, same bytes): the no-boundary reference |
-| `pdl_end`, `pdl`, `pdl_pf*`, `graph_pdl*` | programmatic dependent launch; built only on sm_90 and newer |
+```bash
+python3 tests/test_chandas_ir.py -v
+python3 tests/test_empirical_validation.py -v
+python3 tests/test_moe_validation.py -v
+python3 tests/test_cute_and_economics.py -v
+python3 tests/test_phase3_validation.py -v
+python3 bench/chandas_demo.py
+python3 bench/serving_roi.py
+python3 bench/analyze_mpk_len.py results/2026-11-21-athena-mpk
+```
 
-The cost of an edge is `(variant - nodep) / 144`.
+### 3. SOTA TensorCore MoE Shootout (`chandas/codegen_cute.py` — Real CuTe `SM80_16x8x16` + `ldmatrix` + 3-Stage `cp.async`)
 
-### Run it on another cluster
+Lowered directly from Chandas IR to **NVIDIA CuTe** (`SM80_16x8x16_F32BF16BF16F32_TN` + `SM75_U32x4_LDSM_N` + `Swizzle<3,3,3>` + 3-stage `SM80_CP_ASYNC_CACHEGLOBAL`, 100 regs, 0 spills, 2 CTAs/SM) and benchmarked apples-to-apples against **PyTorch 2.14 + NVIDIA cuBLAS + CUDA Graph** and **Triton 3.8.0 Fused MoE + CUDA Graph** on dedicated **A100-SXM4-40GB** (`results/shootout-cute-A100/summary.txt`):
+
+| Batch | Zipf $s$ | cuBLAS+Graph | Triton 3.8+Graph | CuTe+Graph | CuTe+Mega | **`Chandas-CuTe`** | vs. cuBLAS | vs. Mega | vs. Triton |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1.2 | 9.69 ms (239G) | 2.57 ms (900G) | 2.88 ms (804G) | 2.79 ms (831G) | **2.67 ms (866G)** | **3.62×** | **1.04×** | 0.96× |
+| 8 | 0.0 | 48.99 ms (204G) | 8.50 ms (1177G) | 9.14 ms (1095G) | 9.03 ms (1108G) | **8.69 ms (1151G)** | **5.63×** | **1.04×** | 0.98× |
+| 8 | 1.2 | 35.39 ms (204G) | 6.40 ms (1128G) | 7.16 ms (1008G) | 7.06 ms (1023G) | **6.55 ms (1102G)** | **5.40×** | **1.08×** | 0.98× |
+| 16 | 1.2 | 49.95 ms (197G) | 8.58 ms (1144G) | 9.42 ms (1043G) | 9.36 ms (1049G) | **9.03 ms (1088G)** | **5.53×** | **1.04×** | 0.95× |
+| 16 | 1.8 | 38.68 ms (196G) | 6.78 ms (1119G) | 7.75 ms (979G) | 7.67 ms (989G) | **7.16 ms (1059G)** | **5.40×** | **1.07×** | 0.95× |
+
+On dedicated **GH200-480GB (`sm_90`, `PDL=1`, `results/shootout-cute-GH200-fast/summary.txt`)**, `Chandas-CuTe` beats **every baseline**—including Hopper hardware **`CuTe+PDL`** and **`CuTe+Mega`**—in **8/9 regimes** (`max rel_l2_err = 1.02e-3`):
+
+| Batch | Zipf $s$ | CuTe+Graph | Hopper `CuTe+PDL` | CuTe+Mega | CuTe+Steal | **`Chandas-CuTe`** | vs. Mega | vs. Hopper PDL |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.0 | 1.56 ms (1482G) | 1.52 ms (1522G) | 1.64 ms (1408G) | 1.36 ms (1698G) | **1.29 ms (1792G)** | **1.27×** | **1.18×** |
+| 8 | 0.0 | 3.97 ms (2519G) | 3.96 ms (2529G) | 4.10 ms (2439G) | 3.87 ms (2588G) | **3.81 ms (2625G)** | **1.08×** | **1.04×** |
+| 8 | 1.2 | 3.25 ms (2225G) | 3.23 ms (2236G) | 3.36 ms (2150G) | 3.08 ms (2348G) | **3.02 ms (2390G)** | **1.11×** | **1.07×** |
+| 8 | 1.8 | 2.79 ms (2046G) | 2.77 ms (2060G) | 2.86 ms (1998G) | 2.58 ms (2216G) | **2.52 ms (2270G)** | **1.14×** | **1.10×** |
+| 16 | 1.2 | 4.15 ms (2366G) | 4.18 ms (2349G) | 4.30 ms (2286G) | 3.99 ms (2458G) | **3.94 ms (2492G)** | **1.09×** | **1.06×** |
+| 16 | 1.8 | 3.53 ms (2145G) | 3.58 ms (2120G) | 3.65 ms (2076G) | 3.35 ms (2264G) | **3.31 ms (2291G)** | **1.10×** | **1.08×** |
+
+*(At uniform `B=16, zipf=0.0`, `CuTe+Graph` [4.80 ms, 2772G] beats flat stealing [5.10 ms], confirming the IR's skew-aware uniform crossover.)*
+
+### 4. Real 4× A100 NVLink (`NV4`) TP=4 Qwen3-8B (`bench/tp4_overlap/chandas_tp4.cu`)
+
+Exact 36-layer, 15.14 GB Qwen3-8B TP=4 decode on 4× A100-SXM4-40GB (`NV4` full mesh, `results/tp4-overlap-A100/tp4.jsonl`). Isolating `tp4_chandas_nocomm` proved 72 bf16 NVLink AllReduces cost only **0.57–0.65 ms** total, whereas TP-induced SM under-occupancy dominates; Chandas's TP-aware Split-K persistent megakernel + fused local/NVLink barrier beats CuTe Graph, MPK-style Mega, and measured vLLM TP=4 across all batches:
+
+| Batch | vLLM TP=4 (meas.) | `tp4_graph_sync` | `tp4_mega_nosplit` | **`tp4_chandas_splitk`** | Agg. BW | vs. Graph | vs. vLLM |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 6.61 ms | 7.44 ms | 6.13 ms | **5.43 ms** (min 5.29 ms) | **2,787 GB/s** | **1.37×** | **1.22×** |
+| 8 | — | 7.71 ms | 6.50 ms | **5.71 ms** (min 5.51 ms) | **2,649 GB/s** | **1.35×** | — |
+| 16 | 6.59 ms | 7.99 ms | 6.99 ms | **5.92 ms** (min 5.83 ms) | **2,558 GB/s** | **1.35×** | **1.11×** |
+
+### 5. Real SM- & L2-Partitioned Prefill + Decode Co-Execution (`bench/cosched/chandas_cosched.cu`)
+
+Streaming `cp.async.cg` Decode (15.10 GB Qwen3-8B) + N-major L2-swizzled `cp.async.ca` Prefill (`M=512`, 8× L2 weight reuse) inside one unified 2-CTA/SM CuTe grid (`results/cosched-A100/cosched.jsonl`, `results/cosched-GH200/cosched.jsonl`):
+
+| GPU & Mode | SM Split (Dec/Pre) | Decode TPOT | Decode Frac | Prefill Frac | **Combined Eff.** |
+|---|---:|---:|---:|---:|---:|
+| A100 vLLM Chunked Prefill (meas.) | shared | 46.0–159.2 ms | — | — | 1.05× |
+| A100 CUDA MPS Uncontrolled (meas.) | shared | 71.7 ms | — | — | 1.09× |
+| A100 2-Stream CUDA Graphs | 100 / 100 | 19.01 ms | 0.738 | 0.598 | 1.336× |
+| **A100 `chandas_spatial` (50/50)** | **54 / 54 SMs** | **22.40 ms** | **0.626** | **0.814** | **1.440×** |
+| GH200 2-Stream CUDA Graphs | 100 / 100 | 9.74 ms | 0.665 | 0.582 | 1.247× |
+| **GH200 `chandas_spatial` (75/25 SLO)** | **99 / 33 SMs** | **7.60 ms** | **0.851** | **0.306** | **1.158×** |
+
+*(Controlled scalar-bf16 MoE ablation also archived in `results/moe-A100-phase2/summary.txt` [1.46×–3.93× vs. Graph, 1.28×–3.21× vs. Mega] and `results/moe-GH200-phase2/summary.txt` [with `sm_90` PDL].)*
+
+## Key Real-Silicon Results
+
+### 1. Boundary & Dynamic Irregularity Benchmark (`bench/boundary/bmb.cu`)
+
+Cost of one dependency edge in microseconds over `nodep`, across **A100-40GB (`sm_80`)** and **GH200-480GB (`sm_90`, `PDL=1`)** under uniform (`skew=0`) and dynamic irregular (`skew=10%:4x`) workloads:
+
+| Variant | A100 Uniform (17 / 67 / 268 MB) | A100 Skew 10:4 (17 / 67 / 268 MB) | GH200 Uniform (17 / 67 / 268 MB) | GH200 Skew 10:4 (17 / 67 / 268 MB) |
+|---|---|---|---|---|
+| `graph` | 5.13 / 7.75 / 10.83 | 12.53 / 38.92 / 123.53 | 2.31 / 5.07 / 10.47 | 7.19 / 22.03 / 82.21 |
+| `graph_pdl` (`sm_90`) | — | — | 1.18 / 4.01 / 9.37 | 6.01 / 20.83 / 81.28 |
+| `mega` | 3.68 / 5.62 / 9.13 | 9.04 / 26.49 / 82.70 | 1.06 / 3.18 / 6.26 | 4.78 / 16.29 / 62.65 |
+| `mega_pf64k` | **0.58** / 4.46 / 7.66 | 8.48 / 25.10 / 82.14 | **0.44** / **1.63** / 3.89 | 4.46 / 15.98 / 61.07 |
+| `mega_pf_adapt128` | 2.11 / **3.73** / **6.09** | **4.92** / 26.44 / 83.67 | 0.92 / 2.26 / **3.87** | **3.71** / 14.50 / 59.39 |
+| `mega_steal_pf` | 8.51 / 6.06 / 23.17 | 9.16 / **6.21** / **22.83** | 8.74 / 8.54 / 5.18 | 8.47 / **7.46** / **5.84** |
+
+### 2. Chandas Optimizer Validation Across All 20 Real-Silicon Regimes
+
+Across `{A100, GH200} × {uniform, skew 10:4} × {K=2048..8192}`, Chandas's mechanistic cost model automatically predicts the architecture-shifting crossover between adaptive wait-loop prefetch and dynamic work-stealing (`K=2944` on A100 vs. `K=4096` on GH200):
+
+- **Chandas (auto):** **1.63% mean regret** (13.54% max) vs. per-regime silicon oracle
+- Best fixed strategy (`mega_pf_adapt`): 15.48% mean regret (69.43% max)
+- Fixed `mega_steal_pf`: 20.87% mean regret (127.33% max)
+- Fixed `graph`: 35.29% mean regret (96.37% max)
+
+### Running the Boundary Benchmark on Another Cluster
 
 From the repository root:
 
-```
+```bash
 sbatch -A <allocation> -p <gpu partition> bench/boundary/boundary.sbatch
+# Or locally on GPU 0 (add -skew 10:4 for irregular workload testing):
+bench/boundary/run.sh
+bench/boundary/run.sh -skew 10:4
 ```
 
-Add `--gres=gpu:<type>:1` or `-C <type>` if the site selects GPU models that way, and
-`--export=ALL,CUDA_MODULE=<module>` if `nvcc` is not on `PATH` inside jobs. The job takes
-about three minutes on one GPU and needs under 16 GB of GPU memory. Without Slurm,
-`bench/boundary/run.sh` does the same thing on GPU 0 of the current machine.
+Output goes to `results/boundary-<gpu>-<host>-<jobid>/` (`summary.txt`, `bmb.jsonl`, `env.txt`). Every variant except `nodep` must report `checksum = ok`.
 
-The script reads the GPU's compute capability, builds for it, and turns the dependent-launch
-variants on for Hopper and Blackwell. If the combined run fails it reruns each variant group
-in its own process, so a failure in one group does not lose the others.
-
-Output goes to `results/boundary-<gpu>-<host>-<jobid>/`:
-
-- `summary.txt` is the table to read
-- `bmb.jsonl` has the raw medians, `env.txt` the GPU, driver, compiler and CPU
-- `run.log` and `build.log` matter only if something failed
-
-To share a run: `git add results/boundary-* && git commit -m "boundary: <gpu>" && git push`.
-
-The dependent-launch variants have been compiled for sm_90 and sm_100 but never executed
-(no Hopper or Blackwell GPU was available). Check the `checksum` column in `summary.txt`:
-every variant except `nodep` must say `ok`.
-
-### A100 result (results/boundary-A100-SXM4-40GB-athena-1683285)
-
-Cost of one edge in microseconds, by bytes of weights per layer:
-
-| | 17 MB | 35 MB | 67 MB | 133 MB | 268 MB |
-|---|---|---|---|---|---|
-| `launch` | 8.9 | 7.6 | 12.1 | 16.2 | 16.2 |
-| `graph` | 7.3 | 6.0 | 10.5 | 14.5 | 14.6 |
-| `mega` | 4.3 | 4.4 | 5.3 | 7.2 | 7.8 |
-| `mega_pf64k` | 0.7 | 3.1 | 4.2 | 5.6 | 8.5 |
-| `mega_pf256k` | 5.6 | 7.5 | 8.4 | 11.4 | 17.4 |
-
-## Serving and megakernel measurements (athena, Qwen3-8B, A100-40GB)
+## Serving and Megakernel Measurements (athena, Qwen3-8B, A100-40GB)
 
 | script | measures | results |
 |---|---|---|
 | `run_athena.sh`, `analyze.py` | eager PyTorch step breakdown; vLLM decode and prefill at 1, 2, 4 GPUs | `2026-11-20-athena-bubblemap` |
 | `run_mix.sh` | prefill and decode sharing one GPU inside vLLM | `2026-11-20-athena-phase-mix` |
 | `run_pair.sh`, `analyze_pair.py`, `parse_trace.py` | two servers on one GPU (time slicing, MPS); per-kernel step profile | `2026-11-21-athena-pair` |
-| `run_mpk.sh`, `mpk_profile_wrap.py`, `mpk_trace.py` | Mirage MPK decode step and per-task timeline | `2026-11-21-athena-mpk` |
-
-The MPK runs used a locally modified Mirage checkout (`results/2026-11-21-athena-mpk/mirage_rev.txt`).
-For reading the upstream source, clone it into `third_party/`:
-
-```
-git clone --depth 1 -b mpk https://github.com/mirage-project/mirage third_party/mirage-upstream
-```
+| `run_mpk.sh`, `mpk_profile_wrap.py`, `mpk_trace.py`, `analyze_mpk_len.py` | Mirage MPK decode step, per-task timeline, and marginal length-scaling analysis | `2026-11-21-athena-mpk` |

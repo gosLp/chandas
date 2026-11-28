@@ -1,0 +1,2 @@
+Emitted results/moe-GH200-phase2/vcore_moe_generated.cu for NVIDIA GH200 480GB (sm_90)
+Compiler lowering histogram: {'mega_pf_adapt': 24, 'mega_steal_pf': 23}

@@ -1,0 +1,51 @@
+ptxas info    : 10 bytes gmem, 80 bytes cmem[4]
+ptxas info    : Compiling entry function '_Z14k_tp4_row_projILi3072EEvPKN7cutlass10bfloat16_tES3_PS1_ii' for 'sm_80'
+ptxas info    : Function properties for _Z14k_tp4_row_projILi3072EEvPKN7cutlass10bfloat16_tES3_PS1_ii
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 37 registers, used 1 barriers, 384 bytes cmem[0]
+ptxas info    : Compile time = 16.050 ms
+ptxas info    : Compiling entry function '_Z14k_tp4_row_projILi1024EEvPKN7cutlass10bfloat16_tES3_PS1_ii' for 'sm_80'
+ptxas info    : Function properties for _Z14k_tp4_row_projILi1024EEvPKN7cutlass10bfloat16_tES3_PS1_ii
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 37 registers, used 1 barriers, 384 bytes cmem[0]
+ptxas info    : Compile time = 14.874 ms
+ptxas info    : Compiling entry function '_Z23k_persistent_tp4_splitkiPK6LayerWPKN7cutlass10bfloat16_tE8PeerPtrsPfS7_PS3_S8_S8_S7_S7_Piii' for 'sm_80'
+ptxas info    : Function properties for _Z23k_persistent_tp4_splitkiPK6LayerWPKN7cutlass10bfloat16_tE8PeerPtrsPfS7_PS3_S8_S8_S7_S7_Piii
+    64 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 173 registers, used 1 barriers, 64 bytes cumulative stack size, 16 bytes smem, 512 bytes cmem[0], 8 bytes cmem[2]
+ptxas info    : Compile time = 266.128 ms
+ptxas info    : Compiling entry function '_Z20k_nvlink_reduce_bf16i8PeerPtrsPKfPfi' for 'sm_80'
+ptxas info    : Function properties for _Z20k_nvlink_reduce_bf16i8PeerPtrsPKfPfi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 17 registers, used 0 barriers, 444 bytes cmem[0]
+ptxas info    : Compile time = 2.165 ms
+ptxas info    : Compiling entry function '_Z13k_nvlink_syncii8PeerPtrs' for 'sm_80'
+ptxas info    : Function properties for _Z13k_nvlink_syncii8PeerPtrs
+    64 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 20 registers, used 0 barriers, 64 bytes cumulative stack size, 424 bytes cmem[0]
+ptxas info    : Compile time = 1.942 ms
+ptxas info    : Compiling entry function '_Z13k_tp4_lm_headPKN7cutlass10bfloat16_tES2_Pfi' for 'sm_80'
+ptxas info    : Function properties for _Z13k_tp4_lm_headPKN7cutlass10bfloat16_tES2_Pfi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 46 registers, used 1 barriers, 380 bytes cmem[0]
+ptxas info    : Compile time = 15.313 ms
+ptxas info    : Compiling entry function '_Z12k_tp4_swigluPKN7cutlass10bfloat16_tES2_S2_PS0_i' for 'sm_80'
+ptxas info    : Function properties for _Z12k_tp4_swigluPKN7cutlass10bfloat16_tES2_S2_PS0_i
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 42 registers, used 1 barriers, 388 bytes cmem[0], 8 bytes cmem[2]
+ptxas info    : Compile time = 26.497 ms
+ptxas info    : Compiling entry function '_Z9k_tp4_qkvPKN7cutlass10bfloat16_tES2_PS0_i' for 'sm_80'
+ptxas info    : Function properties for _Z9k_tp4_qkvPKN7cutlass10bfloat16_tES2_PS0_i
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 37 registers, used 1 barriers, 380 bytes cmem[0]
+ptxas info    : Compile time = 14.683 ms
+ptxas info    : Compiling entry function '_Z14k_rmsnorm_bf16PKfPN7cutlass10bfloat16_tEi' for 'sm_80'
+ptxas info    : Function properties for _Z14k_rmsnorm_bf16PKfPN7cutlass10bfloat16_tEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 33 registers, used 1 barriers, 16 bytes smem, 372 bytes cmem[0]
+ptxas info    : Compile time = 28.050 ms
+ptxas info    : Compiling entry function '_Z11k_init_bf16PN7cutlass10bfloat16_tEmjf' for 'sm_80'
+ptxas info    : Function properties for _Z11k_init_bf16PN7cutlass10bfloat16_tEmjf
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 14 registers, used 0 barriers, 376 bytes cmem[0]
+ptxas info    : Compile time = 2.026 ms

@@ -1,0 +1,1 @@
+NVIDIA A100-SXM4-40GB (sm_80): 108 SMs, 108 blocks x 512 threads, L=144, reps=25, PDL=0, group=dyn, skew=0%:1x (0 hot)

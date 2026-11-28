@@ -1,0 +1,1 @@
+VCORE-CuTe-v2 TensorCore MoE on NVIDIA A100-SXM4-40GB (sm_80, 108 SMs x 2 CTAs = 216 blks, smem=55424 B, PDL=0, free=42.0/42.4 GB)

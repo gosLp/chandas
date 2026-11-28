@@ -1,0 +1,7 @@
+{"gpu": "NVIDIA A100-SXM4-40GB", "mode": "solo_baselines", "solo_dec_ms": 14.025, "solo_dec_gbps": 1076.6, "solo_pre_tflops": 96.7, "solo_pre_tiles_per_ms": 2881.9}
+{"gpu": "NVIDIA A100-SXM4-40GB", "mode": "concurrent_streams", "dec_sm_frac": 1.00, "dec_tpot_ms": 19.013, "dec_frac": 0.738, "pre_frac": 0.598, "combined_eff": 1.336}
+{"gpu": "NVIDIA A100-SXM4-40GB", "mode": "vcore_spatial", "dec_sm_frac": 0.25, "dec_sms": 27, "pre_sms": 81, "dec_tpot_ms": 41.440, "dec_frac": 0.338, "pre_frac": 1.044, "combined_eff": 1.383}
+{"gpu": "NVIDIA A100-SXM4-40GB", "mode": "vcore_spatial", "dec_sm_frac": 0.35, "dec_sms": 38, "pre_sms": 70, "dec_tpot_ms": 31.772, "dec_frac": 0.441, "pre_frac": 0.956, "combined_eff": 1.397}
+{"gpu": "NVIDIA A100-SXM4-40GB", "mode": "vcore_spatial", "dec_sm_frac": 0.50, "dec_sms": 54, "pre_sms": 54, "dec_tpot_ms": 22.397, "dec_frac": 0.626, "pre_frac": 0.814, "combined_eff": 1.440}
+{"gpu": "NVIDIA A100-SXM4-40GB", "mode": "vcore_spatial", "dec_sm_frac": 0.60, "dec_sms": 65, "pre_sms": 43, "dec_tpot_ms": 21.493, "dec_frac": 0.653, "pre_frac": 0.684, "combined_eff": 1.336}
+{"gpu": "NVIDIA A100-SXM4-40GB", "mode": "vcore_spatial", "dec_sm_frac": 0.75, "dec_sms": 81, "pre_sms": 27, "dec_tpot_ms": 19.902, "dec_frac": 0.705, "pre_frac": 0.398, "combined_eff": 1.102}
