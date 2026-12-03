@@ -78,6 +78,53 @@ class TestPhase3RealSilicon(unittest.TestCase):
         self.assertLess(slo_g["dec_tpot_ms"], cs_g["dec_tpot_ms"] * 0.85)
         self.assertGreater(slo_g["combined_eff"], 1.15)
 
+    def test_4xh200_nv6_tp4_splitk(self):
+        rows = _load_jsonl("results/tp4-overlap-H200-20261202-215134/tp4.jsonl")
+        by_b = {}
+        for r in rows:
+            by_b.setdefault(r["batch"], {})[r["variant"]] = r
+
+        for b in (1, 8, 16):
+            d = by_b[b]
+            ch = d["tp4_chandas_splitk"]
+            gr = d["tp4_graph_sync"]
+            mg = d["tp4_mega_nosplit"]
+            nc = d["tp4_chandas_nocomm"]
+            self.assertLess(ch["rel_l2_err"], 1e-2)
+            self.assertGreater(gr["median_ms"] / ch["median_ms"], 1.80)
+            self.assertGreater(mg["median_ms"] / ch["median_ms"], 1.70)
+            # All 72 NV6 bf16 AllReduces cost < 0.30 ms total
+            self.assertLess(ch["median_ms"] - nc["median_ms"], 0.30)
+        self.assertGreater(by_b[1]["tp4_chandas_splitk"]["agg_gbps"], 6000.0)
+
+    def test_h200_nvl_7col_moe_and_cosched(self):
+        rows = _load_jsonl("results/shootout-cute-H200-20261202-215134/all.jsonl")
+        by_key = {}
+        for r in rows:
+            by_key.setdefault((r["batch"], r["zipf_s"]), {})[r["variant"]] = r
+
+        # Beats/ties Triton at B=1, beats cuBLAS 5.5x-10.7x, beats CuTe+Mega in 8/9 regimes
+        self.assertLess(
+            by_key[(1, 0.0)]["chandas_cute_compiled"]["median_ms"],
+            by_key[(1, 0.0)]["triton_fused_moe_graph"]["median_ms"],
+        )
+        beats_mega = sum(
+            1 for d in by_key.values()
+            if d["chandas_cute_compiled"]["median_ms"] < d["cute_static_mega"]["median_ms"]
+        )
+        self.assertGreaterEqual(beats_mega, 8)
+        for d in by_key.values():
+            self.assertLess(d["chandas_cute_compiled"]["rel_l2_err"], 2e-3)
+            self.assertGreater(
+                d["pytorch_cublas_graph"]["median_ms"] / d["chandas_cute_compiled"]["median_ms"], 5.5
+            )
+
+        h200_co = _load_jsonl("results/cosched-H200-20261202-215134/cosched.jsonl")
+        cs_h = [r for r in h200_co if r["mode"] == "concurrent_streams"][0]
+        slo_h = [r for r in h200_co if r["mode"] == "chandas_spatial" and r["dec_sm_frac"] >= 0.70][0]
+        self.assertLess(slo_h["dec_tpot_ms"], cs_h["dec_tpot_ms"] * 0.80)
+        self.assertGreater(slo_h["combined_eff"], 1.15)
+
 
 if __name__ == "__main__":
     unittest.main()

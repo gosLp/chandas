@@ -1,0 +1,129 @@
+NVIDIA H200 NVL: chain of 144 layers, 132 blocks; median ms for the whole chain
+variant                K=2048   K=2944   K=4096   K=5760   K=8192     alpha us/layer   beta GB/s   checksum
+launch                    1.379    2.407    3.374    6.067   10.905         6.52        3851   ok
+graph                     1.208    2.229    3.140    5.836   10.680         5.22        3870   ok
+pdl_end                   1.146    2.173    3.080    5.777   10.615         4.81        3872   ok
+pdl                       1.114    2.115    3.064    5.718   10.602         4.50        3863   ok
+pdl_pf64k                 1.173    2.369    3.349    5.955   10.868         5.73        3820   ok
+pdl_late_pf64k            1.288    2.598    3.961    7.049   12.532         6.44        3283   ok
+pdl_pf256k                1.086    3.185    4.152    6.780   11.686         8.76        3636   ok
+graph_pdl                 1.032    2.065    2.959    5.670   10.504         4.02        3871   ok
+graph_pdl_pf64k           1.095    2.299    3.244    5.916   10.798         5.18        3814   ok
+graph_pdl_late_pf64k      1.270    2.548    3.917    7.012   12.493         6.19        3285   ok
+mega                      1.038    1.988    2.852    5.352   10.072         3.97        4058   ok
+mega_pf64k                0.985    2.010    2.716    5.233    9.875         3.78        4136   ok
+mega_pf256k               0.982    2.365    2.947    5.317   10.106         4.90        4114   ok
+mega_pf_adapt             1.006    2.007    2.812    5.302    9.926         4.02        4121   ok
+mega_pf_adapt128          1.006    2.006    2.812    5.302    9.926         4.01        4121   ok
+mega_steal                2.220    3.252    4.094    6.330   10.444        13.52        4506   ok
+mega_steal_pf             2.261    3.325    4.057    6.293   10.370        13.83        4577   ok
+mega_hsteal               3.375    4.395    5.593    7.789   12.019        21.86        4294   ok
+mega_hsteal_pf            3.376    4.463    5.591    7.777   11.966        22.10        4336   ok
+nodep                     0.837    1.755    2.593    4.917    9.356         2.92        4312   differs (expected)
+
+cost of one edge over the no-boundary run, us = (median - nodep) / L
+bytes/layer (MB)           16.8     34.7     67.1    132.7    268.4
+launch                     3.77     4.53     5.43     7.99    10.76
+graph                      2.58     3.29     3.80     6.39     9.19
+pdl_end                    2.14     2.90     3.38     5.97     8.74
+pdl                        1.93     2.50     3.27     5.57     8.65
+pdl_pf64k                  2.33     4.26     5.25     7.21    10.50
+pdl_late_pf64k             3.14     5.86     9.50    14.81    22.06
+pdl_pf256k                 1.73     9.93    10.83    12.94    16.18
+graph_pdl                  1.35     2.15     2.55     5.23     7.97
+graph_pdl_pf64k            1.80     3.78     4.52     6.94    10.01
+graph_pdl_late_pf64k       3.01     5.51     9.19    14.55    21.78
+mega                       1.40     1.62     1.80     3.02     4.97
+mega_pf64k                 1.03     1.77     0.85     2.19     3.60
+mega_pf256k                1.01     4.24     2.46     2.78     5.21
+mega_pf_adapt              1.18     1.75     1.52     2.68     3.96
+mega_pf_adapt128           1.18     1.74     1.52     2.67     3.96
+mega_steal                 9.60    10.40    10.42     9.81     7.56
+mega_steal_pf              9.89    10.90    10.17     9.55     7.04
+mega_hsteal               17.63    18.33    20.83    19.95    18.49
+mega_hsteal_pf            17.63    18.80    20.82    19.87    18.13
+
+timestamped runs (one run each, us, layers 2 onward):
+  work   = a block's time computing one layer
+  idle   = a block's time between finishing layer l and starting work on layer l+1
+  gap    = time with no block working: first start of l+1 minus last finish of l
+           (negative means the layers overlapped, which would be a bug)
+  spread = last block's finish minus first block's finish within a layer
+  early  = for launched kernels, how long before its work started the block was already
+           resident on the GPU (entry to work start)
+      K variant                  period     work     idle      gap   spread    early
+   2048 graph                       8.3      6.2      2.2      1.6      1.0      0.1
+   2048 graph_pdl                   7.2      6.2      1.0      0.4      1.0      5.9
+   2048 graph_pdl_late_pf64k        9.2      4.6      4.6      2.7      1.2      2.7
+   2048 launch                      9.6      6.3      3.4      2.7      1.0      0.1
+   2048 mega                        7.2      6.2      1.0      0.3      1.0      0.5
+   2048 mega_hsteal                23.4     21.6      1.8      0.3      2.7      1.3
+   2048 mega_hsteal_pf             23.5     19.1      4.3      0.3      6.1      3.8
+   2048 mega_pf64k                  6.8      4.2      2.6      0.6      2.0      2.1
+   2048 mega_pf_adapt               7.0      5.2      1.8      0.3      1.7      1.3
+   2048 mega_steal                 15.4     14.0      1.4      0.3      1.9      0.9
+   2048 mega_steal_pf              15.6     12.9      2.7      0.3      3.6      2.2
+   2048 pdl                         7.8      6.5      1.3      0.7      1.0      6.5
+   2048 pdl_end                     8.0      6.2      1.8      1.1      1.0      0.1
+   2048 pdl_late_pf64k              8.9      4.6      4.3      2.4      1.2      2.7
+   2048 pdl_pf64k                   8.2      7.0      1.2      0.7      0.9      6.9
+   2944 graph                      15.5     13.0      2.5      1.6      1.6      0.1
+   2944 graph_pdl                  14.4     13.0      1.3      0.4      1.6     13.0
+   2944 graph_pdl_late_pf64k       17.7     16.2      1.4      0.4      1.9      6.1
+   2944 launch                     16.7     13.0      3.7      2.7      1.6      0.1
+   2944 mega                       13.8     12.6      1.2      0.3      1.5      0.7
+   2944 mega_hsteal                30.5     28.4      2.1      0.3      3.3      1.6
+   2944 mega_hsteal_pf             31.0     26.9      4.1      0.3      7.1      3.6
+   2944 mega_pf64k                 13.9     10.3      3.7      0.3      4.7      3.2
+   2944 mega_pf_adapt              13.9     11.9      2.1      0.3      2.1      1.6
+   2944 mega_steal                 22.6     20.9      1.7      0.3      2.4      1.2
+   2944 mega_steal_pf              23.2     20.0      3.1      0.3      4.8      2.6
+   2944 pdl                        14.7     13.1      1.6      0.7      1.6     13.4
+   2944 pdl_end                    15.1     13.0      2.1      1.1      1.6      0.1
+   2944 pdl_late_pf64k             18.1     16.3      1.8      0.7      2.0      6.7
+   2944 pdl_pf64k                  16.5     14.8      1.7      0.7      1.8     15.2
+   4096 graph                      21.8     19.3      2.5      1.6      1.5      0.1
+   4096 graph_pdl                  20.6     19.3      1.3      0.4      1.5     19.3
+   4096 graph_pdl_late_pf64k       27.3     25.6      1.7      0.4      2.3      7.8
+   4096 launch                     23.5     19.4      4.1      3.1      1.6      0.1
+   4096 mega                       19.8     18.6      1.2      0.3      1.4      0.7
+   4096 mega_hsteal                38.8     36.8      2.1      0.3      3.3      1.6
+   4096 mega_hsteal_pf             38.8     35.9      2.9      0.3      3.7      2.4
+   4096 mega_pf64k                 18.8     16.3      2.5      0.5      2.3      2.0
+   4096 mega_pf_adapt              19.5     17.5      2.0      0.3      1.9      1.4
+   4096 mega_steal                 28.4     26.9      1.5      0.3      2.4      1.0
+   4096 mega_steal_pf              28.1     26.0      2.2      0.3      2.7      1.7
+   4096 pdl                        21.3     19.7      1.6      0.7      1.5     20.0
+   4096 pdl_end                    21.5     19.3      2.2      1.1      1.6      0.1
+   4096 pdl_late_pf64k             27.6     25.6      2.0      0.7      2.3      8.3
+   4096 pdl_pf64k                  23.3     21.7      1.6      0.7      1.5     22.0
+   5760 graph                      40.6     37.5      3.1      1.6      2.6      0.1
+   5760 graph_pdl                  39.5     37.5      1.9      0.4      2.6     38.1
+   5760 graph_pdl_late_pf64k       48.8     46.1      2.6      0.4      4.5     10.5
+   5760 launch                     42.2     37.5      4.7      3.1      2.5      0.1
+   5760 mega                       37.2     35.5      1.7      0.3      2.3      1.2
+   5760 mega_hsteal                54.1     52.1      2.1      0.3      3.5      1.6
+   5760 mega_hsteal_pf             54.1     51.2      2.9      0.3      3.7      2.4
+   5760 mega_pf64k                 36.3     33.6      2.7      0.3      3.2      2.2
+   5760 mega_pf_adapt              36.8     34.4      2.5      0.3      2.8      2.0
+   5760 mega_steal                 44.0     42.4      1.6      0.3      2.7      1.1
+   5760 mega_steal_pf              43.8     41.6      2.2      0.3      2.9      1.7
+   5760 pdl                        39.8     37.6      2.2      0.7      2.6     38.6
+   5760 pdl_end                    40.1     37.4      2.7      1.2      2.5      0.1
+   5760 pdl_late_pf64k             49.1     46.2      2.9      0.7      4.5     11.1
+   5760 pdl_pf64k                  41.4     39.2      2.2      0.7      2.6     40.2
+   8192 graph                      74.2     70.3      3.9      1.6      3.8      0.1
+   8192 graph_pdl                  73.0     70.4      2.6      0.4      3.9     71.5
+   8192 graph_pdl_late_pf64k       86.8     83.5      3.3      0.4      5.4     15.2
+   8192 launch                     75.8     70.4      5.5      3.2      3.9      0.1
+   8192 mega                       69.9     67.4      2.5      0.3      3.7      2.0
+   8192 mega_hsteal                83.5     81.2      2.3      0.3      4.3      1.8
+   8192 mega_hsteal_pf             83.1     80.0      3.1      0.3      4.7      2.6
+   8192 mega_pf64k                 68.6     65.4      3.2      0.3      4.5      2.6
+   8192 mega_pf_adapt              68.9     65.7      3.3      0.3      4.1      2.7
+   8192 mega_steal                 72.5     70.9      1.6      0.3      3.4      1.2
+   8192 mega_steal_pf              72.0     69.7      2.3      0.3      3.6      1.8
+   8192 pdl                        73.7     70.8      2.9      0.7      3.9     72.4
+   8192 pdl_end                    73.8     70.3      3.5      1.2      3.9      0.1
+   8192 pdl_late_pf64k             87.1     83.5      3.5      0.7      5.4     15.7
+   8192 pdl_pf64k                  75.4     72.6      2.8      0.7      3.8     74.2

@@ -14,7 +14,10 @@ print("{} | SOTA TensorCore MoE Shootout ({}-layer bf16 Qwen3-30B-A3B: H=2048, E
 
 by = {}
 for r in rows:
-    by.setdefault((r["batch"], r["zipf_s"]), {})[r["variant"]] = r
+    v = r["variant"]
+    if v == "chandas_cute_compiled":
+        v = "vcore_cute_compiled"
+    by.setdefault((r["batch"], r["zipf_s"]), {})[v] = r
 
 order = [
     "pytorch_cublas_graph",

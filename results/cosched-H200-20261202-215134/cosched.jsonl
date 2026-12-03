@@ -1,0 +1,7 @@
+{"gpu": "NVIDIA H200 NVL", "mode": "solo_baselines", "solo_dec_ms": 6.784, "solo_dec_gbps": 2225.9, "solo_pre_tflops": 171.1, "solo_pre_tiles_per_ms": 5100.1}
+{"gpu": "NVIDIA H200 NVL", "mode": "concurrent_streams", "dec_sm_frac": 1.00, "dec_tpot_ms": 10.364, "dec_frac": 0.655, "pre_frac": 0.620, "combined_eff": 1.274}
+{"gpu": "NVIDIA H200 NVL", "mode": "chandas_spatial", "dec_sm_frac": 0.25, "dec_sms": 33, "pre_sms": 99, "dec_tpot_ms": 22.174, "dec_frac": 0.306, "pre_frac": 0.867, "combined_eff": 1.173}
+{"gpu": "NVIDIA H200 NVL", "mode": "chandas_spatial", "dec_sm_frac": 0.35, "dec_sms": 46, "pre_sms": 86, "dec_tpot_ms": 23.261, "dec_frac": 0.292, "pre_frac": 0.823, "combined_eff": 1.114}
+{"gpu": "NVIDIA H200 NVL", "mode": "chandas_spatial", "dec_sm_frac": 0.50, "dec_sms": 66, "pre_sms": 66, "dec_tpot_ms": 14.852, "dec_frac": 0.457, "pre_frac": 0.704, "combined_eff": 1.161}
+{"gpu": "NVIDIA H200 NVL", "mode": "chandas_spatial", "dec_sm_frac": 0.60, "dec_sms": 79, "pre_sms": 53, "dec_tpot_ms": 14.968, "dec_frac": 0.453, "pre_frac": 0.601, "combined_eff": 1.054}
+{"gpu": "NVIDIA H200 NVL", "mode": "chandas_spatial", "dec_sm_frac": 0.75, "dec_sms": 99, "pre_sms": 33, "dec_tpot_ms": 8.070, "dec_frac": 0.841, "pre_frac": 0.329, "combined_eff": 1.170}

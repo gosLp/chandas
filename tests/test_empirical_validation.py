@@ -23,6 +23,7 @@ sys.path.insert(0, ROOT)
 from chandas import (
     A100_40GB,
     GH200_96GB,
+    H200_141GB,
     make_boundary_chain,
     optimize_graph,
 )
@@ -32,6 +33,8 @@ DATASETS = [
     ("A100 skew 10:4", A100_40GB, 10, 4, "results/boundary-A100-skew10x4-v2/bmb.jsonl"),
     ("GH200 uniform", GH200_96GB, 0, 1, "results/boundary-GH200-uniform-v2/bmb.jsonl"),
     ("GH200 skew 10:4", GH200_96GB, 10, 4, "results/boundary-GH200-skew10x4-v2/bmb.jsonl"),
+    ("H200 NVL unif", H200_141GB, 0, 1, "results/boundary-H200-uniform-20261202-215134/bmb.jsonl"),
+    ("H200 NVL 10:4", H200_141GB, 10, 4, "results/boundary-H200-skew10x4-20261202-215134/bmb.jsonl"),
 ]
 
 
@@ -94,7 +97,9 @@ def evaluate_all_regimes(verbose=False):
                 )
 
     if verbose:
-        print("\nMean and worst-case regret vs. per-regime silicon oracle across all 20 (GPU, skew, K) regimes:")
+        print("\nMean and worst-case regret vs. per-regime silicon oracle across all {} (GPU, skew, K) regimes:".format(
+            len(chandas_regrets)
+        ))
         print("  {:18s} mean={:5.2f}%   max={:6.2f}%".format(
             "Chandas (auto)", sum(chandas_regrets) / len(chandas_regrets), max(chandas_regrets)
         ))

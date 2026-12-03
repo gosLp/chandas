@@ -9,15 +9,15 @@ Named after *Chandas* (*छन्दस्*), the Vedic science of meter and rhy
 - `slurm/` — Single-job Slurm batch templates (`run_h200_suite.sbatch`, `run_blackwell_suite.sbatch`), login-node CuTe setup (`setup_login_node.sh`), and multi-GPU NVLink guide (`README.md`).
 - `paper/` — H200/Blackwell experiment checklist (`B100_H200_CHECKLIST.md`; unpublished `.tex`/`.pdf` manuscripts are excluded from git via `.gitignore`).
 - `pitch/` — Seed investor pitch deck (`Chandas_Pitch_Deck.pptx`, builder `build_pitch_deck.py`, speaker notes `Chandas_Pitch_Deck.md`).
-- `docs/research_direction.md` — Research thesis, real-silicon empirical synthesis (A100 + GH200), IR specification, related-work positioning, and paper roadmap.
+- `docs/research_direction.md` — Research thesis, real-silicon empirical synthesis (A100, GH200, and 4× H200 NVL), IR specification, related-work positioning (including VDCores and CUDA Green Contexts), and paper roadmap.
 - `chandas/` — Executable Python prototype (standard library only) of the Chandas IR (`ir.py`), hardware specs (`hardware.py`), mechanistic cost & resource model (`cost.py`), hybrid boundary/co-scheduling optimizer (`optimizer.py`), LLM workload builders (`workloads.py`), **Chandas-to-CUDA & Chandas-to-CuTe TensorCore backends** (`codegen.py`, `codegen_cute.py`), and **Serving Cloud $/1M-token Economics Engine** (`economics.py`).
-- `tests/` — Unit tests (`test_chandas_ir.py`), **20-regime real-silicon boundary validation** (`test_empirical_validation.py`), **MoE CUDA validation** (`test_moe_validation.py`), **SOTA CuTe shootout + economics validation** (`test_cute_and_economics.py`), and **Phase 3 real-silicon validation (GH200 PDL, 4× A100 NV4 TP=4, A100+GH200 Co-Scheduling)** (`test_phase3_validation.py`).
+- `tests/` — Unit tests (`test_chandas_ir.py`), **30-regime real-silicon boundary validation (A100 + GH200 + zero-shot H200 NVL)** (`test_empirical_validation.py`), **MoE CUDA validation** (`test_moe_validation.py`), **SOTA CuTe shootout + economics validation** (`test_cute_and_economics.py`), and **Phase 3 real-silicon validation (GH200 PDL, 4× A100 NV4 & 4× H200 NV6 TP=4, H200 7-col MoE, A100+GH200+H200 Co-Scheduling)** (`test_phase3_validation.py`).
 - `bench/moe_codegen/` — End-to-end Chandas IR $\to$ CUDA/CuTe compiler drivers (`compile_moe.py`, `run_moe.sh`, `run_cute_shootout.sh`, `shootout_baselines.py`, `summarize_shootout.py`) and serving ROI calculator (`bench/serving_roi.py`).
-- `bench/tp4_overlap/` — Real 4-GPU NVLink (`NV4`) TP=4 Qwen3-8B CuTe TensorCore engine (`chandas_tp4.cu`, `run_tp4.sh`).
+- `bench/tp4_overlap/` — Real 4-GPU / 8-GPU NVLink (`NV4` / `NV6`) TP=4/TP=8 Qwen3-8B CuTe TensorCore engine (`chandas_tp4.cu`, `run_tp4.sh`).
 - `bench/cosched/` — Real SM- & L2-partitioned Prefill+Decode CuTe co-execution engine (`chandas_cosched.cu`, `run_cosched.sh`).
 - `bench/boundary/` — Portable CUDA dependency-edge & irregularity microbenchmark (`bmb.cu`, `run.sh`, `boundary.sbatch`, `analyze.py`). Supports `launch`, `graph`, Hopper/Blackwell `pdl`/`graph_pdl`, persistent `mega`, static/adaptive cross-edge weight prefetch (`mega_pf64k`, `mega_pf_adapt`), dynamic fine-grained work-stealing (`mega_steal`, `mega_steal_pf`), and rotating per-layer skew injection (`-skew PCT:MULT`).
 - `bench/*.py`, `bench/run_*.sh` — Serving and megakernel measurements (vLLM, MPS, Mirage MPK on Qwen3-8B), plus `analyze_mpk_len.py` and `chandas_demo.py`.
-- `results/` — Measured runs on `athena` (A100-SXM4-40GB, `sm_80`) and `hopper1` (GH200-480GB, `sm_90`).
+- `results/` — Measured runs on `athena` (4× A100-SXM4-40GB, `sm_80`), `hopper1` (GH200-480GB, `sm_90`), and `mercury` (4× H200 NVL 141 GB, `sm_90`, full-mesh `NV6`, CUDA 13.2).
 
 ## Quick Start (Tests & Optimizer Demo)
 
@@ -59,19 +59,36 @@ On dedicated **GH200-480GB (`sm_90`, `PDL=1`, `results/shootout-cute-GH200-fast/
 
 *(At uniform `B=16, zipf=0.0`, `CuTe+Graph` [4.80 ms, 2772G] beats flat stealing [5.10 ms], confirming the IR's skew-aware uniform crossover.)*
 
-### 4. Real 4× A100 NVLink (`NV4`) TP=4 Qwen3-8B (`bench/tp4_overlap/chandas_tp4.cu`)
+On dedicated **H200 NVL (141 GB, `sm_90`, CUDA 13.2, `results/shootout-cute-H200-20261202-215134/summary.txt`)**, full 7-backend shootout (`rel_l2_err <= 1.67e-3`):
 
-Exact 36-layer, 15.14 GB Qwen3-8B TP=4 decode on 4× A100-SXM4-40GB (`NV4` full mesh, `results/tp4-overlap-A100/tp4.jsonl`). Isolating `tp4_chandas_nocomm` proved 72 bf16 NVLink AllReduces cost only **0.57–0.65 ms** total, whereas TP-induced SM under-occupancy dominates; Chandas's TP-aware Split-K persistent megakernel + fused local/NVLink barrier beats CuTe Graph, MPK-style Mega, and measured vLLM TP=4 across all batches:
+| Batch | Zipf $s$ | cuBLAS+Graph | Triton+Graph | Hopper `CuTe+PDL` | `CuTe+Mega` (ablation) | **`Chandas-CuTe`** | vs. cuBLAS | vs. Mega | vs. Triton |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.0 | 8.14 ms | 1.48 ms | 1.65 ms | 1.81 ms | **1.47 ms (1577G)** | **5.54×** | **1.23×** | **1.01×** |
+| 1 | 1.2 | 8.14 ms | 1.47 ms | 1.54 ms | 1.70 ms | **1.47 ms (1573G)** | **5.53×** | **1.15×** | **1.00×** |
+| 8 | 0.0 | 40.00 ms | 3.36 ms | 3.99 ms | 4.20 ms | **3.78 ms (2650G)** | **10.59×** | **1.11×** | 0.89× |
+| 8 | 1.2 | 28.64 ms | 2.59 ms | 3.33 ms | 3.50 ms | **3.08 ms (2343G)** | **9.29×** | **1.14×** | 0.84× |
+| 8 | 1.8 | 22.47 ms | 2.22 ms | 2.88 ms | 3.02 ms | **2.59 ms (2203G)** | **8.66×** | **1.16×** | 0.86× |
+| 16 | 1.2 | 39.94 ms | 3.39 ms | 4.23 ms | 4.40 ms | **3.95 ms (2486G)** | **10.11×** | **1.11×** | 0.86× |
+| 16 | 1.8 | 30.82 ms | 2.76 ms | 3.67 ms | 3.81 ms | **3.39 ms (2239G)** | **9.10×** | **1.13×** | 0.81× |
 
-| Batch | vLLM TP=4 (meas.) | `tp4_graph_sync` | `tp4_mega_nosplit` | **`tp4_chandas_splitk`** | Agg. BW | vs. Graph | vs. vLLM |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 6.61 ms | 7.44 ms | 6.13 ms | **5.43 ms** (min 5.29 ms) | **2,787 GB/s** | **1.37×** | **1.22×** |
-| 8 | — | 7.71 ms | 6.50 ms | **5.71 ms** (min 5.51 ms) | **2,649 GB/s** | **1.35×** | — |
-| 16 | 6.59 ms | 7.99 ms | 6.99 ms | **5.92 ms** (min 5.83 ms) | **2,558 GB/s** | **1.35×** | **1.11×** |
+*(Note: At `B=8/16` on H200, our current prototype tile still emits Ampere `SM80_16x8x16` + `__ldcg` activation loads while Triton emits Hopper `WGMMA` on `sm_90`—an intra-op tile upgrade orthogonal to Chandas's IR.)*
+
+### 4. Real 4× A100 (`NV4`) & 4× H200 NVL (`NV6`) TP=4 Qwen3-8B (`bench/tp4_overlap/chandas_tp4.cu`)
+
+Exact 36-layer, 15.14 GB Qwen3-8B TP=4 decode on both 4× A100-SXM4 (`NV4`, `results/tp4-overlap-A100/tp4.jsonl`) and 4× H200 NVL (`NV6`, `results/tp4-overlap-H200-20261202-215134/tp4.jsonl`). Isolating `tp4_chandas_nocomm` proved 72 bf16 NVLink AllReduces cost only **0.57–0.65 ms** on 4× A100 and just **0.15–0.22 ms** on 4× H200 `NV6`, whereas TP-induced SM under-occupancy dominates—widening Chandas's speedup from `1.37×` on 108-SM A100 to **`1.89×`** on 132-SM H200:
+
+| Cluster (Batch) | vLLM TP=4 | `tp4_graph_sync` | `tp4_mega_nosplit` | **`tp4_chandas_splitk`** | NoComm | Agg. BW | vs. Graph | vs. Mega |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 4× A100 (`B=1`) | 6.61 ms | 7.44 ms | 6.13 ms | **5.43 ms** | 4.78 ms | **2,787 GB/s** | **1.37×** | **1.13×** |
+| 4× A100 (`B=8`) | — | 7.71 ms | 6.50 ms | **5.71 ms** | 5.07 ms | **2,649 GB/s** | **1.35×** | **1.14×** |
+| 4× A100 (`B=16`) | 6.59 ms | 7.99 ms | 6.99 ms | **5.92 ms** | 5.35 ms | **2,558 GB/s** | **1.35×** | **1.18×** |
+| **4× H200 (`B=1`)** | — | 4.33 ms | 4.31 ms | **2.40 ms** | 2.25 ms | **6,316 GB/s** | **1.81×** | **1.80×** |
+| **4× H200 (`B=8`)** | — | 4.80 ms | 4.52 ms | **2.54 ms** | 2.36 ms | **5,952 GB/s** | **1.89×** | **1.78×** |
+| **4× H200 (`B=16`)** | — | 5.03 ms | 4.72 ms | **2.72 ms** | 2.50 ms | **5,560 GB/s** | **1.85×** | **1.73×** |
 
 ### 5. Real SM- & L2-Partitioned Prefill + Decode Co-Execution (`bench/cosched/chandas_cosched.cu`)
 
-Streaming `cp.async.cg` Decode (15.10 GB Qwen3-8B) + N-major L2-swizzled `cp.async.ca` Prefill (`M=512`, 8× L2 weight reuse) inside one unified 2-CTA/SM CuTe grid (`results/cosched-A100/cosched.jsonl`, `results/cosched-GH200/cosched.jsonl`):
+Streaming `cp.async.cg` Decode (15.10 GB Qwen3-8B) + N-major L2-swizzled `cp.async.ca` Prefill (`M=512`, 8× L2 weight reuse) inside one unified 2-CTA/SM CuTe grid (`results/cosched-A100/cosched.jsonl`, `results/cosched-GH200/cosched.jsonl`, `results/cosched-H200-20261202-215134/cosched.jsonl`):
 
 | GPU & Mode | SM Split (Dec/Pre) | Decode TPOT | Decode Frac | Prefill Frac | **Combined Eff.** |
 |---|---:|---:|---:|---:|---:|
@@ -81,6 +98,8 @@ Streaming `cp.async.cg` Decode (15.10 GB Qwen3-8B) + N-major L2-swizzled `cp.asy
 | **A100 `chandas_spatial` (50/50)** | **54 / 54 SMs** | **22.40 ms** | **0.626** | **0.814** | **1.440×** |
 | GH200 2-Stream CUDA Graphs | 100 / 100 | 9.74 ms | 0.665 | 0.582 | 1.247× |
 | **GH200 `chandas_spatial` (75/25 SLO)** | **99 / 33 SMs** | **7.60 ms** | **0.851** | **0.306** | **1.158×** |
+| H200 2-Stream CUDA Graphs | 100 / 100 | 10.36 ms | 0.655 | 0.620 | 1.274× |
+| **H200 `chandas_spatial` (75/25 SLO)** | **99 / 33 SMs** | **8.07 ms** | **0.841** | **0.329** | **1.170×** |
 
 *(Controlled scalar-bf16 MoE ablation also archived in `results/moe-A100-phase2/summary.txt` [1.46×–3.93× vs. Graph, 1.28×–3.21× vs. Mega] and `results/moe-GH200-phase2/summary.txt` [with `sm_90` PDL].)*
 
@@ -99,14 +118,14 @@ Cost of one dependency edge in microseconds over `nodep`, across **A100-40GB (`s
 | `mega_pf_adapt128` | 2.11 / **3.73** / **6.09** | **4.92** / 26.44 / 83.67 | 0.92 / 2.26 / **3.87** | **3.71** / 14.50 / 59.39 |
 | `mega_steal_pf` | 8.51 / 6.06 / 23.17 | 9.16 / **6.21** / **22.83** | 8.74 / 8.54 / 5.18 | 8.47 / **7.46** / **5.84** |
 
-### 2. Chandas Optimizer Validation Across All 20 Real-Silicon Regimes
+### 2. Chandas Optimizer Validation Across All 30 Real-Silicon Regimes (Including Zero-Shot H200 NVL)
 
-Across `{A100, GH200} × {uniform, skew 10:4} × {K=2048..8192}`, Chandas's mechanistic cost model automatically predicts the architecture-shifting crossover between adaptive wait-loop prefetch and dynamic work-stealing (`K=2944` on A100 vs. `K=4096` on GH200):
+Across `{A100, GH200, unseen H200 NVL} × {uniform, skew 10:4} × {K=2048..8192}`, Chandas's mechanistic cost model automatically predicts the architecture-shifting crossover between adaptive wait-loop prefetch and dynamic work-stealing (`K=2944` on A100 vs. `K=4096` on GH200 and H200) with **zero recalibration on H200 NVL**:
 
-- **Chandas (auto):** **1.63% mean regret** (13.54% max) vs. per-regime silicon oracle
-- Best fixed strategy (`mega_pf_adapt`): 15.48% mean regret (69.43% max)
-- Fixed `mega_steal_pf`: 20.87% mean regret (127.33% max)
-- Fixed `graph`: 35.29% mean regret (96.37% max)
+- **Chandas (auto, 30 regimes):** **1.60% mean regret** (`1.57%` zero-shot on H200 NVL, `0.00%` on 4/5 skewed H200 regimes; `13.54%` max) vs. per-regime silicon oracle
+- Best fixed strategy (`mega_pf_adapt`): 16.71% mean regret (84.76% max)
+- Fixed `mega_steal_pf`: 25.41% mean regret (130.26% max)
+- Fixed `graph`: 37.05% mean regret (113.97% max)
 
 ### Running the Boundary Benchmark on Another Cluster
 
