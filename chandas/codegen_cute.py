@@ -54,8 +54,12 @@ using namespace cute;
 #define BK 64
 #define STAGES 3
 #define STAGES_GU 3
-#define SPLIT_K 4
-#define CTAS_PER_SM 2
+#ifndef SPLIT_K
+#define SPLIT_K __SPLIT_K__
+#endif
+#ifndef CTAS_PER_SM
+#define CTAS_PER_SM __CTAS_PER_SM__
+#endif
 
 #define H_DIM 2048
 #define QKV_DIM 3072
@@ -175,7 +179,7 @@ __device__ __forceinline__ float touch_bf16_range(const bfloat16_t *W,
   return j;
 }
 
-// Swizzle-safe 16-byte vectorized sA loaders using hardware __float22bfloat162_rn
+// Swizzle-safe 16-byte vectorized sA loaders using L1-cached __ldg + hardware __float22bfloat162_rn
 __device__ __forceinline__ void load_sA_fp32_norm(
     bfloat16_t *sA_ptr, const float *x_in, const float *inv_rms, int m_act, int k0) {
   auto sA = make_tensor(make_smem_ptr(sA_ptr), SmemLayoutA_t{});
@@ -187,8 +191,8 @@ __device__ __forceinline__ void load_sA_fp32_norm(
   if (m < m_act) {
     float scale = inv_rms[m];
     const float4 *xp = reinterpret_cast<const float4 *>(x_in + m * H_DIM + k0 + c8 * 8);
-    float4 v0 = __ldcg(xp);
-    float4 v1 = __ldcg(xp + 1);
+    float4 v0 = __ldg(xp);
+    float4 v1 = __ldg(xp + 1);
     __nv_bfloat162 tmp[4] = {
         __float22bfloat162_rn(make_float2(v0.x * scale, v0.y * scale)),
         __float22bfloat162_rn(make_float2(v0.z * scale, v0.w * scale)),
@@ -214,8 +218,8 @@ __device__ __forceinline__ void load_sA_qkv_reduce(
     #pragma unroll
     for (int ks = 0; ks < SPLIT_K; ++ks) {
       const float4 *p = reinterpret_cast<const float4 *>(qkv_part + ks * stride_s + m * QKV_DIM + k0 + c8 * 8);
-      float4 v0 = __ldcg(p);
-      float4 v1 = __ldcg(p + 1);
+      float4 v0 = __ldg(p);
+      float4 v1 = __ldg(p + 1);
       sum[0] += v0.x; sum[1] += v0.y; sum[2] += v0.z; sum[3] += v0.w;
       sum[4] += v1.x; sum[5] += v1.y; sum[6] += v1.z; sum[7] += v1.w;
     }
@@ -239,10 +243,10 @@ __device__ __forceinline__ void load_sA_fp32_gather(
   int c8 = tid & 7;
   uint128_t packed(uint64_t(0));
   if (m < m_act) {
-    int tok = pair_tok[p0 + m];
+    int tok = __ldg(pair_tok + p0 + m);
     const float4 *xp = reinterpret_cast<const float4 *>(x_fp32 + tok * H_DIM + k0 + c8 * 8);
-    float4 v0 = __ldcg(xp);
-    float4 v1 = __ldcg(xp + 1);
+    float4 v0 = __ldg(xp);
+    float4 v1 = __ldg(xp + 1);
     __nv_bfloat162 tmp[4] = {
         __float22bfloat162_rn(make_float2(v0.x, v0.y)),
         __float22bfloat162_rn(make_float2(v0.z, v0.w)),
@@ -264,7 +268,7 @@ __device__ __forceinline__ void load_sA_bf16_strided(
   uint128_t packed(uint64_t(0));
   if (m < m_act) {
     const uint4 *sp = reinterpret_cast<const uint4 *>(src + m * src_ld + k0) + c8;
-    uint4 v = __ldcg(sp);
+    uint4 v = __ldg(sp);
     packed = *reinterpret_cast<const uint128_t *>(&v);
   }
   sA_v(m, c8) = packed;
@@ -284,7 +288,7 @@ __device__ __forceinline__ void cute_op0_qkv_tile(const float *x_in,
   for (int t = warp; t < batch; t += WARPS) {
     float ss = 0.f;
     for (int c = lane; c < H_DIM; c += 32) {
-      float v = __ldcg(x_in + t * H_DIM + c);
+      float v = __ldg(x_in + t * H_DIM + c);
       ss += v * v;
     }
     for (int o = 16; o; o >>= 1) ss += __shfl_xor_sync(0xffffffffu, ss, o);
@@ -606,8 +610,8 @@ __device__ __forceinline__ void cute_op3_moe_down_tile(const bfloat16_t *moe_mid
     int m = get<0>(tCcC(i));
     int n = get<1>(tCcC(i));
     if (m < m_e) {
-      int tok = pair_tok[p0 + m];
-      float w = pair_wt[p0 + m];
+      int tok = __ldg(pair_tok + p0 + m);
+      float w = __ldg(pair_wt + p0 + m);
       atomicAdd(x_out + tok * H_DIM + row + n, w * tCrC(i));
     }
   }
@@ -627,9 +631,9 @@ __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_cute_op0(
   (void)use_pdl;
 #endif
   int b = blockIdx.x, B = gridDim.x;
-  // Initialize x_out = x_in cleanly in parallel across the grid (128 KB in L2)
+  // Initialize x_out = x_in cleanly in parallel across the grid (128 KB in L1/L2)
   int total_x = batch * H_DIM;
-  for (int i = b * THREADS + threadIdx.x; i < total_x; i += B * THREADS) x_out[i] = __ldcg(x_in + i);
+  for (int i = b * THREADS + threadIdx.x; i < total_x; i += B * THREADS) x_out[i] = __ldg(x_in + i);
 
   const int n_tiles = QKV_DIM / BN;
   const int tot = n_tiles * SPLIT_K;  // 192 tiles
@@ -767,7 +771,7 @@ __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_persistent_cute_moe(
                              W.w_qkv, p_off, (size_t)BN * H_DIM, &sh_flag, junk);
       }
       int total_x = batch * H_DIM;
-      for (int i = b * THREADS + threadIdx.x; i < total_x; i += B * THREADS) x_out[i] = __ldcg(x_in + i);
+      for (int i = b * THREADS + threadIdx.x; i < total_x; i += B * THREADS) x_out[i] = __ldg(x_in + i);
 
       if (pl.mode == MODE_STEAL || pl.mode == MODE_STEAL_PF) {
         while (true) {
@@ -832,15 +836,27 @@ __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_persistent_cute_moe(
                            pf_ptr, pf_off, (size_t)BN * H_DIM, &sh_flag, junk);
 
       if (pl.mode == MODE_STEAL || pl.mode == MODE_STEAL_PF) {
-        while (true) {
-          if (threadIdx.x == 0) sh_flag = atomicAdd(flat_q + op, 1);
-          __syncthreads();
-          int off = sh_flag;
-          if (off >= NT) break;
-          MoETile mt = rt.gu_tiles[t_lo + off];
-          int p0 = exp_off_l[mt.expert], m_e = exp_off_l[mt.expert + 1] - p0;
-          cute_op2_moe_gu_tile(x_out, W.w_gate, W.w_up, moe_mid, pair_tok_l,
-                               p0, m_e, mt.expert, mt.r0, smem);
+        // Chandas cost-model queue crossover: when compacted active tile count NT >= 2*B,
+        // LPT-striped compacted dispatch eliminates serialized L2 atomic queue tax while
+        // preserving 0 empty-expert stalls; below 2*B, dynamic stealing balances tails.
+        if (engine_kind == 2 && NT >= 2 * B) {
+          for (int off = b; off < NT; off += B) {
+            MoETile mt = rt.gu_tiles[t_lo + off];
+            int p0 = exp_off_l[mt.expert], m_e = exp_off_l[mt.expert + 1] - p0;
+            cute_op2_moe_gu_tile(x_out, W.w_gate, W.w_up, moe_mid, pair_tok_l,
+                                 p0, m_e, mt.expert, mt.r0, smem);
+          }
+        } else {
+          while (true) {
+            if (threadIdx.x == 0) sh_flag = atomicAdd(flat_q + op, 1);
+            __syncthreads();
+            int off = sh_flag;
+            if (off >= NT) break;
+            MoETile mt = rt.gu_tiles[t_lo + off];
+            int p0 = exp_off_l[mt.expert], m_e = exp_off_l[mt.expert + 1] - p0;
+            cute_op2_moe_gu_tile(x_out, W.w_gate, W.w_up, moe_mid, pair_tok_l,
+                                 p0, m_e, mt.expert, mt.r0, smem);
+          }
         }
       } else {
         const int n_per_exp = I_EXP / BN;
@@ -876,15 +892,24 @@ __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_persistent_cute_moe(
                            pf_ptr, pf_off, (size_t)BN * I_EXP, &sh_flag, junk);
 
       if (pl.mode == MODE_STEAL || pl.mode == MODE_STEAL_PF) {
-        while (true) {
-          if (threadIdx.x == 0) sh_flag = atomicAdd(flat_q + op, 1);
-          __syncthreads();
-          int off = sh_flag;
-          if (off >= NT) break;
-          MoETile mt = rt.dn_tiles[t_lo + off];
-          int p0 = exp_off_l[mt.expert], m_e = exp_off_l[mt.expert + 1] - p0;
-          cute_op3_moe_down_tile(moe_mid, W.w_down, x_out, pair_tok_l, pair_wt_l,
-                                 p0, m_e, mt.expert, mt.r0, smem);
+        if (engine_kind == 2 && NT >= 2 * B) {
+          for (int off = b; off < NT; off += B) {
+            MoETile mt = rt.dn_tiles[t_lo + off];
+            int p0 = exp_off_l[mt.expert], m_e = exp_off_l[mt.expert + 1] - p0;
+            cute_op3_moe_down_tile(moe_mid, W.w_down, x_out, pair_tok_l, pair_wt_l,
+                                   p0, m_e, mt.expert, mt.r0, smem);
+          }
+        } else {
+          while (true) {
+            if (threadIdx.x == 0) sh_flag = atomicAdd(flat_q + op, 1);
+            __syncthreads();
+            int off = sh_flag;
+            if (off >= NT) break;
+            MoETile mt = rt.dn_tiles[t_lo + off];
+            int p0 = exp_off_l[mt.expert], m_e = exp_off_l[mt.expert + 1] - p0;
+            cute_op3_moe_down_tile(moe_mid, W.w_down, x_out, pair_tok_l, pair_wt_l,
+                                   p0, m_e, mt.expert, mt.r0, smem);
+          }
         }
       } else {
         const int n_per_exp = H_DIM / BN;
@@ -1051,13 +1076,16 @@ int main(int argc, char **argv) {
 
   cudaDeviceProp prop;
   CK(cudaGetDeviceProperties(&prop, 0));
-  int B = prop.multiProcessorCount * CTAS_PER_SM;
   int smem_bytes = (int)sizeof(SmemStorage);
   CK(cudaFuncSetAttribute(k_cute_op0, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_bytes));
   CK(cudaFuncSetAttribute(k_cute_op1, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_bytes));
   CK(cudaFuncSetAttribute(k_cute_op2_static, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_bytes));
   CK(cudaFuncSetAttribute(k_cute_op3_static, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_bytes));
   CK(cudaFuncSetAttribute(k_persistent_cute_moe, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_bytes));
+  int max_active_ctas = 0;
+  CK(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&max_active_ctas, k_persistent_cute_moe, THREADS, smem_bytes));
+  int active_ctas = std::min(CTAS_PER_SM, std::max(1, max_active_ctas));
+  int B = prop.multiProcessorCount * active_ctas;
 
   static const OpPlan h_plans[NUM_OPS] = {
 __OP_PLANS_INIT__
@@ -1066,8 +1094,8 @@ __OP_PLANS_INIT__
 
   size_t mem_free = 0, mem_total = 0;
   CK(cudaMemGetInfo(&mem_free, &mem_total));
-  fprintf(stderr, "Chandas-CuTe+LDSM TensorCore MoE on %s (sm_%d%d, %d SMs x %d CTAs = %d blks, smem=%d B, PDL=%d, free=%.1f/%.1f GB)\n",
-          prop.name, prop.major, prop.minor, prop.multiProcessorCount, CTAS_PER_SM, B, smem_bytes, PDL,
+  fprintf(stderr, "Chandas-CuTe+LDSM TensorCore MoE on %s (sm_%d%d, %d SMs x %d CTAs [max=%d] = %d blks, SPLIT_K=%d, smem=%d B, PDL=%d, free=%.1f/%.1f GB)\n",
+          prop.name, prop.major, prop.minor, prop.multiProcessorCount, active_ctas, max_active_ctas, B, SPLIT_K, smem_bytes, PDL,
           (double)mem_free / 1e9, (double)mem_total / 1e9);
 
   std::vector<LayerWeights> hW(POOL_LAYERS);
@@ -1245,12 +1273,17 @@ def emit_cute_moe_cuda(hw, num_layers=24, active_experts=8, skew_mult=3.5, batch
         moe_lw.mechanism, moe_lw.prefetch_bytes_per_sm // 1024, moe_lw.tiles_per_sm
     )
 
+    ctas_per_sm = 3 if hw.smem_per_sm_bytes >= 200 * 1024 else 2
+    split_k = 8 if hw.num_sms >= 120 else 4
+
     src = CUTE_TEMPLATE
     src = src.replace("__GPU_NAME__", hw.name)
     src = src.replace("__GPU_ARCH__", hw.arch)
     src = src.replace("__NUM_SMS__", str(hw.num_sms))
     src = src.replace("__L2_MB__", str(int(hw.l2_bytes // (1024 * 1024))))
     src = src.replace("__NUM_LAYERS__", str(num_layers))
+    src = src.replace("__CTAS_PER_SM__", str(ctas_per_sm))
+    src = src.replace("__SPLIT_K__", str(split_k))
     src = src.replace("__DENSE_DESC__", dense_desc)
     src = src.replace("__MOE_DESC__", moe_desc)
     src = src.replace("__OP_PLANS_INIT__", plans_init)

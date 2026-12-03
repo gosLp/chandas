@@ -7,9 +7,16 @@
 //      reuse the EXACT SAME W column slice back-to-back in L2 cache -> cuts Prefill HBM BW by 8x!
 //   3. Strict streaming `cp.async.cg` for Decode vs L2-reusing `cp.async.ca` for Prefill inside one unified
 //      spatially partitioned CuTe grid, compared directly against solo baselines and 2-stream CUDA Graphs.
+#include <cuda.h>
 #include <cuda_bf16.h>
 #include <cuda_runtime.h>
 #include <cute/tensor.hpp>
+
+#if defined(CUDA_VERSION) && (CUDA_VERSION >= 12040)
+#define HAS_GREEN_CTX 1
+#else
+#define HAS_GREEN_CTX 0
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -120,7 +127,7 @@ __device__ __forceinline__ void dec_tile(
     auto sA = make_tensor(make_smem_ptr(smem.dec.sA[st]), SmemA_Dec{});
     auto sAv = recast<uint128_t>(sA);
     int m = threadIdx.x >> 3, c8 = threadIdx.x & 7;
-    uint4 u = __ldcg(reinterpret_cast<const uint4 *>(X + m * K_DIM + st * BK) + c8);
+    uint4 u = __ldg(reinterpret_cast<const uint4 *>(X + m * K_DIM + st * BK) + c8);
     sAv(m, c8) = *reinterpret_cast<const uint128_t *>(&u);
     cp_async_fence();
   }
@@ -150,7 +157,7 @@ __device__ __forceinline__ void dec_tile(
       auto sAn = make_tensor(make_smem_ptr(smem.dec.sA[nst]), SmemA_Dec{});
       auto sAv = recast<uint128_t>(sAn);
       int m = threadIdx.x >> 3, c8 = threadIdx.x & 7;
-      uint4 u = __ldcg(reinterpret_cast<const uint4 *>(X + m * K_DIM + nxt * BK) + c8);
+      uint4 u = __ldg(reinterpret_cast<const uint4 *>(X + m * K_DIM + nxt * BK) + c8);
       sAv(m, c8) = *reinterpret_cast<const uint128_t *>(&u);
       cp_async_fence();
     }
@@ -287,6 +294,75 @@ __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_prefill_work(
   }
 }
 
+// Persistent multi-step decode kernel for Green Contexts (identical work & timing to Chandas decode partition!)
+__global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_decode_multistep_gc(
+    bfloat16_t *const *dWpool, bfloat16_t *dx0, bfloat16_t *dx1,
+    int *dec_bars, int *dec_qs, int dec_steps, int n_mats_per_step,
+    int *stop_flag, unsigned long long *dec_step_ns) {
+  extern __shared__ char sr[]; SmemCo &smem = *reinterpret_cast<SmemCo *>(sr);
+  __shared__ int sh_t;
+  int b = blockIdx.x, B = gridDim.x;
+  const int nt = N_DEC / BN_D;
+  for (int step = 0; step < dec_steps; ++step) {
+    unsigned long long t0 = 0;
+    if (b == 0 && threadIdx.x == 0) t0 = gtime();
+    for (int m = 0; m < n_mats_per_step; ++m) {
+      int bid = step * n_mats_per_step + m;
+      if (bid > 0) {
+        if (threadIdx.x == 0) { volatile int *c = dec_bars + (bid - 1); while (*c < B) {} }
+        __syncthreads();
+      }
+      bfloat16_t *xin = (m & 1) ? dx1 : dx0;
+      bfloat16_t *xout = (m & 1) ? dx0 : dx1;
+      const bfloat16_t *W = dWpool[m % DEC_POOL];
+      while (true) {
+        if (threadIdx.x == 0) sh_t = atomicAdd(dec_qs + bid, 1);
+        __syncthreads();
+        if (sh_t >= nt) break;
+        dec_tile(xin, W, xout, sh_t * BN_D, smem);
+      }
+      __syncthreads(); __threadfence();
+      if (threadIdx.x == 0) atomicAdd(dec_bars + bid, 1);
+    }
+    if (b == 0 && threadIdx.x == 0) {
+      volatile int *c = dec_bars + (step + 1) * n_mats_per_step - 1;
+      while (*c < B) {}
+      dec_step_ns[step] = gtime() - t0;
+    }
+  }
+  if (b == 0 && threadIdx.x == 0) atomicExch(stop_flag, 1);
+}
+
+// Persistent prefill kernel for Green Contexts: supports both M-major (naive SM-only) & N-major (L2 swizzled)!
+__global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_prefill_until_stop_gc(
+    const bfloat16_t *pA, bfloat16_t *const *pWpool, bfloat16_t *pC,
+    int *pre_tile_q, int *stop_flag, unsigned long long *pre_tiles_done, int n_major_swizzle) {
+  extern __shared__ char sr[]; SmemCo &smem = *reinterpret_cast<SmemCo *>(sr);
+  __shared__ int sh_t;
+  const int mt = PRE_M / BM_P;   // 8
+  const int nt = PRE_N / BN_P;   // 64
+  const int tiles_per_gemm = mt * nt;
+  unsigned long long local_done = 0;
+  while (true) {
+    if (threadIdx.x == 0) {
+      volatile int *sf = stop_flag;
+      if (*sf) sh_t = -1;
+      else sh_t = atomicAdd(pre_tile_q, 1);
+    }
+    __syncthreads();
+    int idx = sh_t;
+    if (idx < 0) break;
+    int g = (idx / tiles_per_gemm) % PRE_POOL;
+    int rem = idx % tiles_per_gemm;
+    int mi, ni;
+    if (n_major_swizzle) { ni = rem / mt; mi = rem - ni * mt; }
+    else { mi = rem / nt; ni = rem - mi * nt; }  // Naive M-major: sweeps all 33.5 MB W before reuse!
+    pre_tile(pA, pWpool[g], pC, mi * BM_P, ni * BN_P, smem);
+    local_done++;
+  }
+  if (threadIdx.x == 0) atomicAdd(pre_tiles_done, local_done);
+}
+
 // Chandas Spatial Co-Execution Kernel (2 CTAs/SM, dynamic decode stealing, N-major L2-swizzled prefill!)
 __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_chandas_cosched(
     bfloat16_t *const *dWpool, bfloat16_t *dx0, bfloat16_t *dx1, int *dec_bars, int *dec_qs,
@@ -369,6 +445,8 @@ int main() {
   CK(cudaFuncSetAttribute(k_prefill_gemm, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_bytes));
   CK(cudaFuncSetAttribute(k_decode_step, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_bytes));
   CK(cudaFuncSetAttribute(k_prefill_work, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_bytes));
+  CK(cudaFuncSetAttribute(k_decode_multistep_gc, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_bytes));
+  CK(cudaFuncSetAttribute(k_prefill_until_stop_gc, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_bytes));
   CK(cudaFuncSetAttribute(k_chandas_cosched, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_bytes));
 
   fprintf(stderr, "Chandas Co-Schedule v2 on %s (sm_%d%d, %d SMs x %d CTAs = %d blks, smem=%d B)\n",
@@ -529,5 +607,96 @@ int main() {
            dec_ms, df, pf, df + pf);
     fflush(stdout);
   }
+
+#if HAS_GREEN_CTX
+  // 5. Native NVIDIA CUDA Green Contexts Baseline (hardware SM slicing only vs + Chandas N-major L2 swizzle)
+  {
+    CUdevice cudev = 0;
+    CUdevResource sm_res = {};
+    if (cuDeviceGet(&cudev, 0) == CUDA_SUCCESS &&
+        cuDeviceGetDevResource(cudev, &sm_res, CU_DEV_RESOURCE_TYPE_SM) == CUDA_SUCCESS) {
+      int max_act_dec = 0, max_act_pre = 0;
+      CK(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&max_act_dec, k_decode_multistep_gc, THREADS, smem_bytes));
+      CK(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&max_act_pre, k_prefill_until_stop_gc, THREADS, smem_bytes));
+      int ctas_dec = std::min(CTAS_PER_SM, std::max(1, max_act_dec));
+      int ctas_pre = std::min(CTAS_PER_SM, std::max(1, max_act_pre));
+
+      for (double frac : std::vector<double>{0.25, 0.50, 0.75}) {
+        unsigned int req_dec = (unsigned int)std::max(8, (int)round(prop.multiProcessorCount * frac));
+        unsigned int nbGroups = 1;
+        CUdevResource dec_res = {}, pre_res = {};
+        CUresult sr = cuDevSmResourceSplitByCount(&dec_res, &nbGroups, &sm_res, &pre_res, 0, req_dec);
+        if (sr != CUDA_SUCCESS || nbGroups < 1 || dec_res.sm.smCount == 0 || pre_res.sm.smCount == 0) {
+          fprintf(stderr, "GreenCtx split skipped for frac=%.2f (err=%d)\n", frac, (int)sr);
+          continue;
+        }
+        CUdevResourceDesc dec_desc = nullptr, pre_desc = nullptr;
+        CUgreenCtx gctx_dec = nullptr, gctx_pre = nullptr;
+        CUstream cs_dec = nullptr, cs_pre = nullptr;
+        if (cuDevResourceGenerateDesc(&dec_desc, &dec_res, 1) != CUDA_SUCCESS ||
+            cuDevResourceGenerateDesc(&pre_desc, &pre_res, 1) != CUDA_SUCCESS ||
+            cuGreenCtxCreate(&gctx_dec, dec_desc, cudev, CU_GREEN_CTX_DEFAULT_STREAM) != CUDA_SUCCESS ||
+            cuGreenCtxCreate(&gctx_pre, pre_desc, cudev, CU_GREEN_CTX_DEFAULT_STREAM) != CUDA_SUCCESS ||
+            cuGreenCtxStreamCreate(&cs_dec, gctx_dec, CU_STREAM_NON_BLOCKING, 0) != CUDA_SUCCESS ||
+            cuGreenCtxStreamCreate(&cs_pre, gctx_pre, CU_STREAM_NON_BLOCKING, 0) != CUDA_SUCCESS) {
+          fprintf(stderr, "GreenCtx create/stream skipped for frac=%.2f\n", frac);
+          if (gctx_dec) cuGreenCtxDestroy(gctx_dec);
+          if (gctx_pre) cuGreenCtxDestroy(gctx_pre);
+          continue;
+        }
+        cudaStream_t gs_dec = reinterpret_cast<cudaStream_t>(cs_dec);
+        cudaStream_t gs_pre = reinterpret_cast<cudaStream_t>(cs_pre);
+        int g_dec_sms = (int)dec_res.sm.smCount;
+        int g_pre_sms = (int)pre_res.sm.smCount;
+        int g_dec_b = g_dec_sms * ctas_dec;
+        int g_pre_b = g_pre_sms * ctas_pre;
+
+        for (int swizzle : std::vector<int>{0, 1}) {
+          std::vector<double> step_meds, pre_rates;
+          for (int r = -1; r < 5; ++r) {
+            CK(cudaMemset(dec_bars, 0, (size_t)dec_steps * DEC_MATS_PER_STEP * sizeof(int)));
+            CK(cudaMemset(dec_qs, 0, (size_t)dec_steps * DEC_MATS_PER_STEP * sizeof(int)));
+            CK(cudaMemset(pre_tile_q, 0, sizeof(int)));
+            CK(cudaMemset(stop_flag, 0, sizeof(int)));
+            CK(cudaMemset(pre_tiles_done, 0, sizeof(unsigned long long)));
+            CK(cudaDeviceSynchronize());
+            double t0 = now_ms();
+            k_decode_multistep_gc<<<g_dec_b, THREADS, smem_bytes, gs_dec>>>(
+                dW, dx0, dx1, dec_bars, dec_qs, dec_steps, DEC_MATS_PER_STEP, stop_flag, dec_step_ns);
+            k_prefill_until_stop_gc<<<g_pre_b, THREADS, smem_bytes, gs_pre>>>(
+                pA, pW, pC, pre_tile_q, stop_flag, pre_tiles_done, swizzle);
+            CK(cudaStreamSynchronize(gs_dec));
+            CK(cudaStreamSynchronize(gs_pre));
+            double wall_ms = now_ms() - t0;
+            std::vector<unsigned long long> hns(dec_steps);
+            unsigned long long hpt = 0;
+            CK(cudaMemcpy(hns.data(), dec_step_ns, dec_steps * sizeof(unsigned long long), cudaMemcpyDeviceToHost));
+            CK(cudaMemcpy(&hpt, pre_tiles_done, sizeof(unsigned long long), cudaMemcpyDeviceToHost));
+            if (r >= 0) {
+              std::sort(hns.begin(), hns.end());
+              step_meds.push_back((double)hns[dec_steps / 2] / 1e6);
+              pre_rates.push_back((double)hpt / wall_ms);
+            }
+          }
+          std::sort(step_meds.begin(), step_meds.end());
+          std::sort(pre_rates.begin(), pre_rates.end());
+          double dec_ms = step_meds[step_meds.size() / 2];
+          double df = solo_dec_ms / dec_ms;
+          double pf = pre_rates[pre_rates.size() / 2] / solo_pre_tiles_per_ms;
+          const char *mname = swizzle ? "cuda_green_ctx_swizzle" : "cuda_green_ctx_naive";
+          printf("{\"gpu\": \"%s\", \"mode\": \"%s\", \"dec_sm_frac\": %.2f, \"dec_sms\": %d, \"pre_sms\": %d, "
+                 "\"dec_tpot_ms\": %.3f, \"dec_frac\": %.3f, \"pre_frac\": %.3f, \"combined_eff\": %.3f}\n",
+                 prop.name, mname, (double)g_dec_sms / prop.multiProcessorCount, g_dec_sms, g_pre_sms,
+                 dec_ms, df, pf, df + pf);
+          fflush(stdout);
+        }
+        cuStreamDestroy(cs_dec);
+        cuStreamDestroy(cs_pre);
+        cuGreenCtxDestroy(gctx_dec);
+        cuGreenCtxDestroy(gctx_pre);
+      }
+    }
+  }
+#endif
   return 0;
 }

@@ -23,7 +23,7 @@ trap 'rm -f "$BIN"' EXIT
 echo "== Compiling chandas_cosched.cu ($ARCH, $GPU_NAME, CUTLASS=$CUTLASS_INC)"
 build_bin() {
   nvcc -O3 -use_fast_math -std=c++17 --expt-relaxed-constexpr --ptxas-options=-v \
-    -arch="$1" -I"$CUTLASS_INC" -o "$BIN" "$HERE/chandas_cosched.cu" 2> "$OUT/build.log"
+    -arch="$1" -I"$CUTLASS_INC" -o "$BIN" "$HERE/chandas_cosched.cu" -lcuda 2> "$OUT/build.log"
 }
 if ! build_bin "$ARCH"; then
   if [ "$CAPN" -ge 100 ] && build_bin sm_90; then

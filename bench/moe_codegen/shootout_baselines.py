@@ -1,9 +1,9 @@
 """Head-to-head SOTA baselines on the exact same 24-layer bf16 Qwen3-30B-A3B MoE geometry:
   1. PyTorch + NVIDIA cuBLAS (bf16 TensorCores, per-active-expert loop captured in CUDA Graph)
-  2. Triton 3.8.0 Fused MoE (`@triton.jit` `tl.dot` TensorCores, vLLM-style token-sorted grouped MoE,
-     captured in CUDA Graph!)
+  2. Autotuned Triton Fused MoE (`@triton.autotune` + `@triton.jit` `tl.dot` TensorCores,
+     vLLM-style token-sorted grouped MoE captured in CUDA Graph, verified finite rel_l2_err!)
 
-Emits identical JSONL schema to VCORE-CuTe so results merge into one apples-to-apples table.
+Emits identical JSONL schema to Chandas-CuTe so results merge into one apples-to-apples table.
 Usage: python bench/moe_codegen/shootout_baselines.py <out.jsonl>
 """
 import json
@@ -24,6 +24,18 @@ NUM_LAYERS = 24
 POOL_LAYERS = 4
 
 
+def _moe_autotune_configs():
+    return [
+        triton.Config({"BLOCK_N": 64, "BLOCK_K": 64}, num_warps=4, num_stages=3),
+        triton.Config({"BLOCK_N": 64, "BLOCK_K": 64}, num_warps=4, num_stages=4),
+        triton.Config({"BLOCK_N": 64, "BLOCK_K": 128}, num_warps=4, num_stages=3),
+        triton.Config({"BLOCK_N": 128, "BLOCK_K": 64}, num_warps=4, num_stages=3),
+        triton.Config({"BLOCK_N": 128, "BLOCK_K": 64}, num_warps=8, num_stages=3),
+        triton.Config({"BLOCK_N": 128, "BLOCK_K": 128}, num_warps=8, num_stages=3),
+    ]
+
+
+@triton.autotune(configs=_moe_autotune_configs(), key=["N", "K", "batch_key"])
 @triton.jit
 def triton_fused_moe_gu_kernel(
     x_ptr, w_gate_ptr, w_up_ptr, out_ptr,
@@ -31,7 +43,7 @@ def triton_fused_moe_gu_kernel(
     stride_xm, stride_xk,
     stride_we, stride_wn, stride_wk,
     stride_om, stride_on,
-    N: tl.constexpr, K: tl.constexpr,
+    N: tl.constexpr, K: tl.constexpr, batch_key: tl.constexpr,
     BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr, BLOCK_K: tl.constexpr,
 ):
     pid = tl.program_id(0)
@@ -90,6 +102,7 @@ def triton_fused_moe_gu_kernel(
     )
 
 
+@triton.autotune(configs=_moe_autotune_configs(), key=["N", "K", "batch_key"])
 @triton.jit
 def triton_fused_moe_dn_kernel(
     mid_ptr, w_dn_ptr, out_ptr,
@@ -97,7 +110,7 @@ def triton_fused_moe_dn_kernel(
     stride_mm, stride_mk,
     stride_we, stride_wn, stride_wk,
     stride_om, stride_on,
-    N: tl.constexpr, K: tl.constexpr,
+    N: tl.constexpr, K: tl.constexpr, batch_key: tl.constexpr,
     BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr, BLOCK_K: tl.constexpr,
 ):
     pid = tl.program_id(0)
@@ -200,25 +213,23 @@ def main():
     gpu_name = torch.cuda.get_device_name(0)
     torch.manual_seed(0)
 
-    # Allocate 4 distinct layer weight pools in bf16 (same 2.5 GB VRAM as CuTe)
+    # Allocate 4 distinct layer weight pools in bf16 (same 2.5 GB VRAM & uniform [-0.02, 0.02] scale as CuTe!)
     pool = []
     for _ in range(POOL_LAYERS):
         pool.append({
-            "w_qkv": torch.randn((QKV_DIM, H_DIM), dtype=torch.bfloat16, device=device) * 0.02,
-            "w_o": torch.randn((H_DIM, H_DIM), dtype=torch.bfloat16, device=device) * 0.02,
-            "w_gate": torch.randn((NUM_EXPERTS, I_EXP, H_DIM), dtype=torch.bfloat16, device=device) * 0.02,
-            "w_up": torch.randn((NUM_EXPERTS, I_EXP, H_DIM), dtype=torch.bfloat16, device=device) * 0.02,
-            "w_down": torch.randn((NUM_EXPERTS, H_DIM, I_EXP), dtype=torch.bfloat16, device=device) * 0.02,
+            "w_qkv": torch.empty((QKV_DIM, H_DIM), dtype=torch.bfloat16, device=device).uniform_(-0.02, 0.02),
+            "w_o": torch.empty((H_DIM, H_DIM), dtype=torch.bfloat16, device=device).uniform_(-0.02, 0.02),
+            "w_gate": torch.empty((NUM_EXPERTS, I_EXP, H_DIM), dtype=torch.bfloat16, device=device).uniform_(-0.02, 0.02),
+            "w_up": torch.empty((NUM_EXPERTS, I_EXP, H_DIM), dtype=torch.bfloat16, device=device).uniform_(-0.02, 0.02),
+            "w_down": torch.empty((NUM_EXPERTS, H_DIM, I_EXP), dtype=torch.bfloat16, device=device).uniform_(-0.02, 0.02),
         })
 
     rows = []
     BLOCK_M = 16
-    BLOCK_N = 64
-    BLOCK_K = 64
     reps = 20
 
     for batch in (1, 8, 16):
-        x_init = torch.randn((batch, H_DIM), dtype=torch.float32, device=device) * 0.5
+        x_init = torch.empty((batch, H_DIM), dtype=torch.float32, device=device).uniform_(-0.5, 0.5)
         for zipf_s in (0.0, 1.2, 1.8):
             layers, active_bytes, avg_skew = build_zipf_routing(batch, zipf_s)
 
@@ -308,33 +319,33 @@ def main():
                     x_out = x + o.float()
                     x_mid = x_out.to(torch.bfloat16)
                     s_tok, s_wt, e_ids, num_pad, n_mblk = triton_meta[l]
-                    grid_gu = (n_mblk * (I_EXP // BLOCK_N),)
+                    grid_gu = lambda meta: (n_mblk * triton.cdiv(I_EXP, meta["BLOCK_N"]),)
                     triton_fused_moe_gu_kernel[grid_gu](
                         x_mid, W["w_gate"], W["w_up"], moe_mid_buf,
                         s_tok, e_ids, num_pad,
                         x_mid.stride(0), x_mid.stride(1),
                         W["w_gate"].stride(0), W["w_gate"].stride(1), W["w_gate"].stride(2),
                         moe_mid_buf.stride(0), moe_mid_buf.stride(1),
-                        N=I_EXP, K=H_DIM, BLOCK_M=BLOCK_M, BLOCK_N=BLOCK_N, BLOCK_K=BLOCK_K,
-                        num_warps=4, num_stages=3,
+                        N=I_EXP, K=H_DIM, batch_key=batch, BLOCK_M=BLOCK_M,
                     )
-                    grid_dn = (n_mblk * (H_DIM // BLOCK_N),)
+                    grid_dn = lambda meta: (n_mblk * triton.cdiv(H_DIM, meta["BLOCK_N"]),)
                     triton_fused_moe_dn_kernel[grid_dn](
                         moe_mid_buf, W["w_down"], x_out,
                         s_tok, s_wt, e_ids, num_pad,
                         moe_mid_buf.stride(0), moe_mid_buf.stride(1),
                         W["w_down"].stride(0), W["w_down"].stride(1), W["w_down"].stride(2),
                         x_out.stride(0), x_out.stride(1),
-                        N=H_DIM, K=I_EXP, BLOCK_M=BLOCK_M, BLOCK_N=BLOCK_N, BLOCK_K=BLOCK_K,
-                        num_warps=4, num_stages=3,
+                        N=H_DIM, K=I_EXP, batch_key=batch, BLOCK_M=BLOCK_M,
                     )
                     x = x_out
                 return x
 
             x_in_tr = x_init.clone()
             for _ in range(3):
+                x_in_tr.copy_(x_init)
                 _ = run_triton(x_in_tr)
             torch.cuda.synchronize()
+            x_in_tr.copy_(x_init)
             g_tr = torch.cuda.CUDAGraph()
             with torch.cuda.graph(g_tr):
                 y_tr = run_triton(x_in_tr)
@@ -353,8 +364,11 @@ def main():
             t_tr.sort()
             med_tr = t_tr[len(t_tr) // 2]
 
-            # Check numerical agreement between cuBLAS and Triton
+            # Check strict finite numerical agreement between cuBLAS and autotuned Triton
+            assert torch.isfinite(y_cb).all(), "cuBLAS reference produced non-finite output!"
+            assert torch.isfinite(y_tr).all(), "Triton Fused MoE produced non-finite output!"
             err_tr = float((y_tr - y_cb).norm().item() / max(1e-12, y_cb.norm().item()))
+            assert math.isfinite(err_tr) and err_tr < 0.05, "Triton rel_l2_err out of bounds: {}".format(err_tr)
 
             for name, med, mn, err in (
                 ("pytorch_cublas_graph", med_cb, t_cb[0], 0.0),
