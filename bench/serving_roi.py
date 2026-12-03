@@ -48,12 +48,12 @@ def main():
         else os.path.join(ROOT, "results/shootout-cute-A100/all.jsonl")
     )
     gh200_shootout = os.path.join(ROOT, "results/shootout-cute-GH200-fast/cute.jsonl")
-    h200_shootout = os.path.join(ROOT, "results/shootout-cute-H200-20261202-215134/all.jsonl")
+    h200_shootout = os.path.join(ROOT, "results/shootout-cute-H200-v2-20261202-224601/all.jsonl")
     tp4_a100_path = os.path.join(ROOT, "results/tp4-overlap-A100/tp4.jsonl")
     tp4_h200_path = os.path.join(ROOT, "results/tp4-overlap-H200-20261202-215134/tp4.jsonl")
     cosched_a100_path = os.path.join(ROOT, "results/cosched-A100/cosched.jsonl")
     cosched_gh200_path = os.path.join(ROOT, "results/cosched-GH200/cosched.jsonl")
-    cosched_h200_path = os.path.join(ROOT, "results/cosched-H200-20261202-215134/cosched.jsonl")
+    cosched_h200_path = os.path.join(ROOT, "results/cosched-H200-greenctx-20261202-224601/cosched.jsonl")
 
     print("Chandas Inference Cloud Economics Report (Cloud rates: A100=${:.2f}/hr, GH200=${:.2f}/hr, H200=${:.2f}/hr)".format(
         GPU_HOURLY_USD["A100_40GB"], GPU_HOURLY_USD["GH200_96GB"], GPU_HOURLY_USD["H200_141GB"]
@@ -269,8 +269,18 @@ def main():
         if ch:
             csh = [r for r in ch if r["mode"] == "concurrent_streams"][0]
             slo_h = [r for r in ch if r["mode"] in ("vcore_spatial", "chandas_spatial") and r["dec_sm_frac"] >= 0.70][0]
+            ch_50 = [r for r in ch if r["mode"] in ("vcore_spatial", "chandas_spatial") and abs(r["dec_sm_frac"] - 0.50) < 0.05][0]
+            gc_50 = [r for r in ch if r["mode"] == "cuda_green_ctx_naive" and abs(r["dec_sm_frac"] - 0.55) < 0.08]
             print("  H200 2-Stream Graphs (measured)  : dec_tpot={:5.2f}ms ({:.2f}x), pre={:.2f}x -> combined_eff={:.3f}x".format(
                 csh["dec_tpot_ms"], csh["dec_frac"], csh["pre_frac"], csh["combined_eff"]
+            ))
+            if gc_50:
+                g = gc_50[0]
+                print("  H200 CUDA Green Ctx 55/45 (naive): dec_tpot={:5.2f}ms ({:.2f}x), pre={:.2f}x -> combined_eff={:.3f}x".format(
+                    g["dec_tpot_ms"], g["dec_frac"], g["pre_frac"], g["combined_eff"]
+                ))
+            print("  H200 Chandas Spatial 50/50 (meas): dec_tpot={:5.2f}ms ({:.2f}x), pre={:.2f}x -> combined_eff={:.3f}x".format(
+                ch_50["dec_tpot_ms"], ch_50["dec_frac"], ch_50["pre_frac"], ch_50["combined_eff"]
             ))
             print("  H200 Chandas Spatial {:.0f}/{:.0f} (meas.): dec_tpot={:5.2f}ms ({:.2f}x, {:.0f}% faster TPOT!), pre={:.2f}x -> combined_eff={:.3f}x".format(
                 slo_h["dec_sm_frac"] * 100, (1 - slo_h["dec_sm_frac"]) * 100,

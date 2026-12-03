@@ -1,0 +1,13 @@
+{"gpu": "NVIDIA H200 NVL", "mode": "solo_baselines", "solo_dec_ms": 6.787, "solo_dec_gbps": 2224.8, "solo_pre_tflops": 171.0, "solo_pre_tiles_per_ms": 5096.4}
+{"gpu": "NVIDIA H200 NVL", "mode": "concurrent_streams", "dec_sm_frac": 1.00, "dec_tpot_ms": 10.323, "dec_frac": 0.657, "pre_frac": 0.623, "combined_eff": 1.280}
+{"gpu": "NVIDIA H200 NVL", "mode": "chandas_spatial", "dec_sm_frac": 0.25, "dec_sms": 33, "pre_sms": 99, "dec_tpot_ms": 22.061, "dec_frac": 0.308, "pre_frac": 0.869, "combined_eff": 1.177}
+{"gpu": "NVIDIA H200 NVL", "mode": "chandas_spatial", "dec_sm_frac": 0.35, "dec_sms": 46, "pre_sms": 86, "dec_tpot_ms": 22.262, "dec_frac": 0.305, "pre_frac": 0.800, "combined_eff": 1.105}
+{"gpu": "NVIDIA H200 NVL", "mode": "chandas_spatial", "dec_sm_frac": 0.50, "dec_sms": 66, "pre_sms": 66, "dec_tpot_ms": 14.673, "dec_frac": 0.463, "pre_frac": 0.704, "combined_eff": 1.166}
+{"gpu": "NVIDIA H200 NVL", "mode": "chandas_spatial", "dec_sm_frac": 0.60, "dec_sms": 79, "pre_sms": 53, "dec_tpot_ms": 15.091, "dec_frac": 0.450, "pre_frac": 0.600, "combined_eff": 1.049}
+{"gpu": "NVIDIA H200 NVL", "mode": "chandas_spatial", "dec_sm_frac": 0.75, "dec_sms": 99, "pre_sms": 33, "dec_tpot_ms": 7.977, "dec_frac": 0.851, "pre_frac": 0.329, "combined_eff": 1.180}
+{"gpu": "NVIDIA H200 NVL", "mode": "cuda_green_ctx_naive", "dec_sm_frac": 0.30, "dec_sms": 40, "pre_sms": 92, "dec_tpot_ms": 23.011, "dec_frac": 0.295, "pre_frac": 0.683, "combined_eff": 0.978}
+{"gpu": "NVIDIA H200 NVL", "mode": "cuda_green_ctx_swizzle", "dec_sm_frac": 0.30, "dec_sms": 40, "pre_sms": 92, "dec_tpot_ms": 21.334, "dec_frac": 0.318, "pre_frac": 0.697, "combined_eff": 1.015}
+{"gpu": "NVIDIA H200 NVL", "mode": "cuda_green_ctx_naive", "dec_sm_frac": 0.55, "dec_sms": 72, "pre_sms": 60, "dec_tpot_ms": 14.868, "dec_frac": 0.456, "pre_frac": 0.434, "combined_eff": 0.890}
+{"gpu": "NVIDIA H200 NVL", "mode": "cuda_green_ctx_swizzle", "dec_sm_frac": 0.55, "dec_sms": 72, "pre_sms": 60, "dec_tpot_ms": 13.748, "dec_frac": 0.494, "pre_frac": 0.440, "combined_eff": 0.934}
+{"gpu": "NVIDIA H200 NVL", "mode": "cuda_green_ctx_naive", "dec_sm_frac": 0.79, "dec_sms": 104, "pre_sms": 28, "dec_tpot_ms": 7.387, "dec_frac": 0.919, "pre_frac": 0.186, "combined_eff": 1.105}
+{"gpu": "NVIDIA H200 NVL", "mode": "cuda_green_ctx_swizzle", "dec_sm_frac": 0.79, "dec_sms": 104, "pre_sms": 28, "dec_tpot_ms": 7.142, "dec_frac": 0.950, "pre_frac": 0.183, "combined_eff": 1.133}

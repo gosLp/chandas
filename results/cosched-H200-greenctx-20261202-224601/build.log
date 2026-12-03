@@ -1,0 +1,41 @@
+ptxas info    : 12 bytes gmem
+ptxas info    : Compiling entry function '_Z17k_chandas_coschedPKPN7cutlass10bfloat16_tES1_S1_PiS4_PKS0_S3_S1_iiiS4_S4_PyS7_' for 'sm_90'
+ptxas info    : Function properties for _Z17k_chandas_coschedPKPN7cutlass10bfloat16_tES1_S1_PiS4_PKS0_S3_S1_iiiS4_S4_PyS7_
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 93 registers, used 1 barriers, 16 bytes smem
+ptxas info    : Compile time = 50.417 ms
+ptxas info    : Compiling entry function '_Z23k_prefill_until_stop_gcPKN7cutlass10bfloat16_tEPKPS0_S3_PiS6_Pyi' for 'sm_90'
+ptxas info    : Function properties for _Z23k_prefill_until_stop_gcPKN7cutlass10bfloat16_tEPKPS0_S3_PiS6_Pyi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 90 registers, used 1 barriers, 16 bytes smem
+ptxas info    : Compile time = 34.594 ms
+ptxas info    : Compiling entry function '_Z21k_decode_multistep_gcPKPN7cutlass10bfloat16_tES1_S1_PiS4_iiS4_Py' for 'sm_90'
+ptxas info    : Function properties for _Z21k_decode_multistep_gcPKPN7cutlass10bfloat16_tES1_S1_PiS4_iiS4_Py
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 68 registers, used 1 barriers, 16 bytes smem
+ptxas info    : Compile time = 14.007 ms
+ptxas info    : Compiling entry function '_Z14k_prefill_workPKN7cutlass10bfloat16_tEPKPS0_S3_i' for 'sm_90'
+ptxas info    : Function properties for _Z14k_prefill_workPKN7cutlass10bfloat16_tEPKPS0_S3_i
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 94 registers, used 1 barriers
+ptxas info    : Compile time = 33.608 ms
+ptxas info    : Compiling entry function '_Z13k_decode_stepPKPN7cutlass10bfloat16_tES1_S1_PiS4_i' for 'sm_90'
+ptxas info    : Function properties for _Z13k_decode_stepPKPN7cutlass10bfloat16_tES1_S1_PiS4_i
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 50 registers, used 1 barriers, 16 bytes smem
+ptxas info    : Compile time = 12.269 ms
+ptxas info    : Compiling entry function '_Z14k_prefill_gemmPKN7cutlass10bfloat16_tES2_PS0_' for 'sm_90'
+ptxas info    : Function properties for _Z14k_prefill_gemmPKN7cutlass10bfloat16_tES2_PS0_
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 88 registers, used 1 barriers
+ptxas info    : Compile time = 31.730 ms
+ptxas info    : Compiling entry function '_Z12k_decode_matPKN7cutlass10bfloat16_tES2_PS0_' for 'sm_90'
+ptxas info    : Function properties for _Z12k_decode_matPKN7cutlass10bfloat16_tES2_PS0_
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 42 registers, used 1 barriers
+ptxas info    : Compile time = 8.971 ms
+ptxas info    : Compiling entry function '_Z11k_init_bf16PN7cutlass10bfloat16_tEmjf' for 'sm_90'
+ptxas info    : Function properties for _Z11k_init_bf16PN7cutlass10bfloat16_tEmjf
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 16 registers, used 0 barriers
+ptxas info    : Compile time = 1.902 ms

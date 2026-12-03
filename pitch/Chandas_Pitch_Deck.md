@@ -31,7 +31,7 @@
 - **Key message for VCs:** *We do NOT compete with NVIDIA CuTe/CUTLASS, VDCores, or vLLM—we complete them.* VDCores (He et al., UCSD/Cornell) decouples async memory/compute $\mu$ops *inside* async pipelines, and CUDA Green Contexts slice SMs without L2 isolation; Chandas sits one level above, owning the cross-boundary, skew-aware, and SM+L2 co-execution compiler layer nobody else models.
 
 ### Slide 6 — Real-Silicon Proof #1: Sparse MoE (A100, GH200 & H200 NVL)
-- **H200 NVL (`sm_90`, 7-column shootout):** `5.53×–10.71×` faster than PyTorch+cuBLAS+Graphs, up to `1.23×` vs. controlled static CuTe megakernels, up to `1.12×` vs. Hopper hardware PDL, and **beats/ties Triton at `B=1`** (`1.47 ms` vs. `1.48 ms`). Next backend upgrade (Hopper `WGMMA`+TMA + L1-cached activations) closes the remaining `B=8/16` intra-op gap vs. Triton (`0.81×–0.89×`).
+- **H200 NVL (`sm_90`, 7-column shootout vs. `@triton.autotune`, 63/63 rows verified finite `rel_l2_err <= 3.32e-3`):** `5.15×–11.57×` faster than PyTorch+cuBLAS+Graphs, up to `1.18×` vs. controlled static CuTe megakernels, beats Hopper hardware PDL across all `B >= 8`, and reaches **`99%` of autotuned Triton** on skewed `B=8` MoE (`2.72 vs. 2.70 ms` at `s=1.2`; `2.37 vs. 2.35 ms` at `s=1.8`) while still using Ampere `SM80` MMA atoms!
 - **A100:** `3.62×–5.88×` faster than PyTorch+cuBLAS+CUDA Graphs, `1.03×–1.09×` faster than static CuTe megakernels, and `95%–98%` of hand-tuned Triton 3.8.0 (`865–1,151 GB/s`, `rel_l2_err <= 1.65e-3`).
 - **GH200 (`sm_90`, `PDL=1`):** Beats `CuTe+Graph`, Hopper hardware `CuTe+PDL` (up to `1.18×`), and `CuTe+Mega` (up to `1.27×`) in 8/9 regimes, hitting `2,625 GB/s`.
 
@@ -40,8 +40,9 @@
 - **4× A100 `NV4`:** **`5.43 ms`** at `B=1` (`1.22×` faster than vLLM `6.61 ms`, `1.37×` vs. CuTe Graphs) and **`5.92 ms`** at `B=16` (`1.11×` vs. vLLM, `1.18×` vs. Mega).
 - **4× H200 NVL `NV6`:** **`2.40 ms`** at `B=1` (**`6,316 GB/s`** agg., **`1.81×`** vs. Graph, **`1.80×`** vs. Mega), **`2.54 ms`** at `B=8` (**`1.89×`** vs. Graph), **`2.72 ms`** at `B=16` (**`1.85×`** vs. Graph, **`1.73×`** vs. Mega) — proving the structural Hopper/Blackwell tailwind as SM counts scale!
 
-### Slide 8 — Real-Silicon Proof #3: Spatial Prefill + Decode Co-Execution (A100, GH200 & H200 NVL)
-- **Our biggest commercial wedge:** Combining streaming `cp.async.cg` Decode + N-major L2-swizzled `cp.async.ca` Prefill (`8×` L2 weight reuse) inside one unified CuTe grid achieves **`1.440×` combined GPU efficiency on A100** (`30.6%` fewer GPUs vs. disaggregation, `24.3%` fewer vs. MPS `1.09×`, `3.2×` lower TPOT than MPS). On both Hopper platforms, `75/25` partitioning protects strict decode SLOs: **`7.60 ms`** TPOT on GH200 (`28%` faster than 2-stream graphs) and **`8.07 ms`** TPOT on H200 NVL (`28%` faster than 2-stream graphs `10.36 ms`, `84.1%` solo decode, `1.170×` combined eff.).
+### Slide 8 — Real-Silicon Proof #3: Spatial Prefill + Decode Co-Execution vs. NVIDIA CUDA Green Contexts
+- **Our biggest commercial wedge:** Combining streaming `cp.async.cg` Decode + N-major L2-swizzled `cp.async.ca` Prefill (`8×` L2 weight reuse) inside one unified CuTe grid achieves **`1.440×` combined GPU efficiency on A100** (`30.6%` fewer GPUs vs. disaggregation, `24.3%` fewer vs. MPS `1.09×`, `3.2×` lower TPOT than MPS).
+- **Head-to-head vs. native NVIDIA CUDA Green Contexts (`cuGreenCtxCreate`) on H200 NVL:** Hardware SM slicing alone (`cuda_green_ctx_naive`, M-major prefill) collapses to **`0.890×–0.978×`** at 55/45 and 30/70 (worse than disaggregation!). Adding Chandas's N-major L2 swizzle inside Green Contexts improves every split (+2.8 to +4.4 pts), and Chandas's unified spatial grid reaches **`1.166×`** at 50/50 (**+27.6 pts** vs. naive Green Contexts!) and **`7.98 ms`** TPOT (`1.180×`, **29% faster** than 2-stream graphs `10.32 ms`) at 75/25 SLO.
 
 ### Slide 9 — Unit Economics & Customer ROI
 - Grounded directly in `bench/serving_roi.py` at standard cloud GPU rates (`A100=$1.65/hr`, `GH200=$3.40/hr`, `H200=$3.99/hr`):

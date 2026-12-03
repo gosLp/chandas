@@ -125,6 +125,43 @@ class TestPhase3RealSilicon(unittest.TestCase):
         self.assertLess(slo_h["dec_tpot_ms"], cs_h["dec_tpot_ms"] * 0.80)
         self.assertGreater(slo_h["combined_eff"], 1.15)
 
+    def test_h200_v2_hopper_moe_and_cuda_green_contexts(self):
+        import math
+        rows = _load_jsonl("results/shootout-cute-H200-v2-20261202-224601/all.jsonl")
+        self.assertEqual(len(rows), 63)
+        by_key = {}
+        for r in rows:
+            self.assertTrue(math.isfinite(r["rel_l2_err"]))
+            self.assertLess(r["rel_l2_err"], 5e-3)
+            by_key.setdefault((r["batch"], r["zipf_s"]), {})[r["variant"]] = r
+
+        # Upgraded Hopper CTAS_PER_SM=3 + L1 __ldg + SPLIT_K=8 reaches 99% of autotuned Triton at B=8 skewed
+        for s in (1.2, 1.8):
+            d = by_key[(8, s)]
+            ratio_tri = d["triton_fused_moe_graph"]["median_ms"] / d["chandas_cute_compiled"]["median_ms"]
+            self.assertGreater(ratio_tri, 0.98)
+            self.assertGreater(d["cute_static_mega"]["median_ms"] / d["chandas_cute_compiled"]["median_ms"], 1.15)
+        self.assertGreater(
+            by_key[(16, 0.0)]["pytorch_cublas_graph"]["median_ms"] / by_key[(16, 0.0)]["chandas_cute_compiled"]["median_ms"],
+            11.0,
+        )
+
+        # Native NVIDIA CUDA Green Contexts vs Chandas Spatial Co-Execution on H200 NVL
+        gc_rows = _load_jsonl("results/cosched-H200-greenctx-20261202-224601/cosched.jsonl")
+        naive = {r["dec_sms"]: r for r in gc_rows if r["mode"] == "cuda_green_ctx_naive"}
+        swiz = {r["dec_sms"]: r for r in gc_rows if r["mode"] == "cuda_green_ctx_swizzle"}
+        ch_50 = [r for r in gc_rows if r["mode"] == "chandas_spatial" and r["dec_sms"] == 66][0]
+        ch_75 = [r for r in gc_rows if r["mode"] == "chandas_spatial" and r["dec_sms"] == 99][0]
+        self.assertEqual(len(naive), 3)
+        self.assertEqual(len(swiz), 3)
+        # Adding Chandas N-major L2 swizzle inside Green Contexts improves EVERY split
+        for sms in naive:
+            self.assertLess(swiz[sms]["dec_tpot_ms"], naive[sms]["dec_tpot_ms"])
+            self.assertGreater(swiz[sms]["combined_eff"], naive[sms]["combined_eff"])
+        # Chandas unified spatial grid beats naive Green Contexts by >25 pts at ~50/50 and wins at 75/25 SLO
+        self.assertGreater(ch_50["combined_eff"] - naive[72]["combined_eff"], 0.25)
+        self.assertGreater(ch_75["combined_eff"], naive[104]["combined_eff"])
+
 
 if __name__ == "__main__":
     unittest.main()

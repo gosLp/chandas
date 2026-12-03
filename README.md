@@ -59,19 +59,18 @@ On dedicated **GH200-480GB (`sm_90`, `PDL=1`, `results/shootout-cute-GH200-fast/
 
 *(At uniform `B=16, zipf=0.0`, `CuTe+Graph` [4.80 ms, 2772G] beats flat stealing [5.10 ms], confirming the IR's skew-aware uniform crossover.)*
 
-On dedicated **H200 NVL (141 GB, `sm_90`, CUDA 13.2, `results/shootout-cute-H200-20261202-215134/summary.txt`)**, full 7-backend shootout (`rel_l2_err <= 1.67e-3`):
+On dedicated **H200 NVL (141 GB, `sm_90`, CUDA 13.2, `results/shootout-cute-H200-v2-20261202-224601/summary.txt`)**, full 7-backend shootout against **`@triton.autotune`** (`63/63` rows verified finite: CuTe `rel_l2_err <= 2.18e-3`, Triton `<= 3.32e-3`):
 
-| Batch | Zipf $s$ | cuBLAS+Graph | Triton+Graph | Hopper `CuTe+PDL` | `CuTe+Mega` (ablation) | **`Chandas-CuTe`** | vs. cuBLAS | vs. Mega | vs. Triton |
+| Batch | Zipf $s$ | cuBLAS+Graph | Triton (autotuned) | Hopper `CuTe+PDL` | `CuTe+Mega` (ablation) | **`Chandas-CuTe`** | vs. cuBLAS | vs. Mega | vs. Triton |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 0.0 | 8.14 ms | 1.48 ms | 1.65 ms | 1.81 ms | **1.47 ms (1577G)** | **5.54×** | **1.23×** | **1.01×** |
-| 1 | 1.2 | 8.14 ms | 1.47 ms | 1.54 ms | 1.70 ms | **1.47 ms (1573G)** | **5.53×** | **1.15×** | **1.00×** |
-| 8 | 0.0 | 40.00 ms | 3.36 ms | 3.99 ms | 4.20 ms | **3.78 ms (2650G)** | **10.59×** | **1.11×** | 0.89× |
-| 8 | 1.2 | 28.64 ms | 2.59 ms | 3.33 ms | 3.50 ms | **3.08 ms (2343G)** | **9.29×** | **1.14×** | 0.84× |
-| 8 | 1.8 | 22.47 ms | 2.22 ms | 2.88 ms | 3.02 ms | **2.59 ms (2203G)** | **8.66×** | **1.16×** | 0.86× |
-| 16 | 1.2 | 39.94 ms | 3.39 ms | 4.23 ms | 4.40 ms | **3.95 ms (2486G)** | **10.11×** | **1.11×** | 0.86× |
-| 16 | 1.8 | 30.82 ms | 2.76 ms | 3.67 ms | 3.81 ms | **3.39 ms (2239G)** | **9.10×** | **1.13×** | 0.81× |
+| 8 | 0.0 | 39.66 ms | 3.31 ms | 3.56 ms | 3.81 ms | **3.68 ms (2718G)** | **10.77×** | **1.03×** | 0.90× |
+| 8 | 1.2 | 28.38 ms | 2.70 ms | 2.95 ms | 3.22 ms | **2.72 ms (2657G)** | **10.44×** | **1.18×** | **0.99×** |
+| 8 | 1.8 | 22.28 ms | 2.35 ms | 2.57 ms | 2.80 ms | **2.37 ms (2411G)** | **9.40×** | **1.18×** | **0.99×** |
+| 16 | 0.0 | 53.45 ms | 4.11 ms | 4.68 ms | 4.78 ms | **4.62 ms (2881G)** | **11.57×** | **1.03×** | 0.89× |
+| 16 | 1.2 | 39.56 ms | 3.38 ms | 3.74 ms | 4.02 ms | **3.83 ms (2567G)** | **10.34×** | **1.05×** | 0.88× |
+| 16 | 1.8 | 30.57 ms | 2.76 ms | 3.24 ms | 3.46 ms | **3.01 ms (2515G)** | **10.14×** | **1.15×** | 0.92× |
 
-*(Note: At `B=8/16` on H200, our current prototype tile still emits Ampere `SM80_16x8x16` + `__ldcg` activation loads while Triton emits Hopper `WGMMA` on `sm_90`—an intra-op tile upgrade orthogonal to Chandas's IR.)*
+*(Upgrading `chandas/codegen_cute.py` to Hopper `CTAS_PER_SM=3`, `SPLIT_K=8`, L1-cached `__ldg`, and zero-atomic LPT compaction lifted `Chandas-CuTe` to **`99%` of autotuned Triton** on skewed `B=8` H200 MoE while still using Ampere `SM80` MMA atoms; at `B=1`, 264-block `CTAS_PER_SM=2` beat Triton at `1.47 vs. 1.48 ms` and `CuTe+Graph` hits `1.31 vs. 1.34 ms`.)*
 
 ### 4. Real 4× A100 (`NV4`) & 4× H200 NVL (`NV6`) TP=4 Qwen3-8B (`bench/tp4_overlap/chandas_tp4.cu`)
 
@@ -98,8 +97,12 @@ Streaming `cp.async.cg` Decode (15.10 GB Qwen3-8B) + N-major L2-swizzled `cp.asy
 | **A100 `chandas_spatial` (50/50)** | **54 / 54 SMs** | **22.40 ms** | **0.626** | **0.814** | **1.440×** |
 | GH200 2-Stream CUDA Graphs | 100 / 100 | 9.74 ms | 0.665 | 0.582 | 1.247× |
 | **GH200 `chandas_spatial` (75/25 SLO)** | **99 / 33 SMs** | **7.60 ms** | **0.851** | **0.306** | **1.158×** |
-| H200 2-Stream CUDA Graphs | 100 / 100 | 10.36 ms | 0.655 | 0.620 | 1.274× |
-| **H200 `chandas_spatial` (75/25 SLO)** | **99 / 33 SMs** | **8.07 ms** | **0.841** | **0.329** | **1.170×** |
+| H200 2-Stream CUDA Graphs | 100 / 100 | 10.32 ms | 0.657 | 0.623 | 1.280× |
+| H200 `cuda_green_ctx_naive` (HW SM only) | 72 / 60 SMs | 14.87 ms | 0.456 | 0.434 | 0.890× |
+| H200 `cuda_green_ctx_swizzle` (+ L2 swiz) | 72 / 60 SMs | 13.75 ms | 0.494 | 0.440 | 0.934× |
+| **H200 `chandas_spatial` (50/50)** | **66 / 66 SMs** | **14.67 ms** | **0.463** | **0.704** | **1.166×** |
+| H200 `cuda_green_ctx_naive` (79/21 SLO) | 104 / 28 SMs | 7.39 ms | 0.919 | 0.186 | 1.105× |
+| **H200 `chandas_spatial` (75/25 SLO)** | **99 / 33 SMs** | **7.98 ms** | **0.851** | **0.329** | **1.180×** |
 
 *(Controlled scalar-bf16 MoE ablation also archived in `results/moe-A100-phase2/summary.txt` [1.46×–3.93× vs. Graph, 1.28×–3.21× vs. Mega] and `results/moe-GH200-phase2/summary.txt` [with `sm_90` PDL].)*
 
