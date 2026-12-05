@@ -118,7 +118,7 @@ struct RoutingData {
   int *dn_tile_off;
 };
 
-// Union SMEM keeps footprint at 36.9 KB so 2 persistent CTAs co-reside per SM (216 blocks on A100)
+// Union SMEM keeps footprint at 54.0 KB so up to 4 persistent CTAs co-reside per SM on sm_90 (228 KB SMEM)
 struct SmemStorage {
   union {
     struct {
@@ -131,7 +131,6 @@ struct SmemStorage {
       alignas(128) bfloat16_t sBu[STAGES_GU][BN * BK];
     } s2;
   };
-  float s_inv_rms[MAX_BATCH];
 };
 
 using CHANDAS_MMA_Op = cute::SM80_16x8x16_F32BF16BF16F32_TN;
@@ -179,85 +178,7 @@ __device__ __forceinline__ float touch_bf16_range(const bfloat16_t *W,
   return j;
 }
 
-// Swizzle-safe 16-byte vectorized sA loaders using L1-cached __ldg + hardware __float22bfloat162_rn
-__device__ __forceinline__ void load_sA_fp32_norm(
-    bfloat16_t *sA_ptr, const float *x_in, const float *inv_rms, int m_act, int k0) {
-  auto sA = make_tensor(make_smem_ptr(sA_ptr), SmemLayoutA_t{});
-  auto sA_v = recast<uint128_t>(sA);
-  int tid = threadIdx.x;
-  int m = tid >> 3;
-  int c8 = tid & 7;
-  uint128_t packed(uint64_t(0));
-  if (m < m_act) {
-    float scale = inv_rms[m];
-    const float4 *xp = reinterpret_cast<const float4 *>(x_in + m * H_DIM + k0 + c8 * 8);
-    float4 v0 = __ldg(xp);
-    float4 v1 = __ldg(xp + 1);
-    __nv_bfloat162 tmp[4] = {
-        __float22bfloat162_rn(make_float2(v0.x * scale, v0.y * scale)),
-        __float22bfloat162_rn(make_float2(v0.z * scale, v0.w * scale)),
-        __float22bfloat162_rn(make_float2(v1.x * scale, v1.y * scale)),
-        __float22bfloat162_rn(make_float2(v1.z * scale, v1.w * scale)),
-    };
-    packed = *reinterpret_cast<const uint128_t *>(tmp);
-  }
-  sA_v(m, c8) = packed;
-}
-
-__device__ __forceinline__ void load_sA_qkv_reduce(
-    bfloat16_t *sA_ptr, const float *qkv_part, int m_act, int k0) {
-  auto sA = make_tensor(make_smem_ptr(sA_ptr), SmemLayoutA_t{});
-  auto sA_v = recast<uint128_t>(sA);
-  int tid = threadIdx.x;
-  int m = tid >> 3;
-  int c8 = tid & 7;
-  uint128_t packed(uint64_t(0));
-  if (m < m_act) {
-    float sum[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-    const int stride_s = MAX_BATCH * QKV_DIM;
-    #pragma unroll
-    for (int ks = 0; ks < SPLIT_K; ++ks) {
-      const float4 *p = reinterpret_cast<const float4 *>(qkv_part + ks * stride_s + m * QKV_DIM + k0 + c8 * 8);
-      float4 v0 = __ldg(p);
-      float4 v1 = __ldg(p + 1);
-      sum[0] += v0.x; sum[1] += v0.y; sum[2] += v0.z; sum[3] += v0.w;
-      sum[4] += v1.x; sum[5] += v1.y; sum[6] += v1.z; sum[7] += v1.w;
-    }
-    __nv_bfloat162 tmp[4] = {
-        __float22bfloat162_rn(make_float2(sum[0], sum[1])),
-        __float22bfloat162_rn(make_float2(sum[2], sum[3])),
-        __float22bfloat162_rn(make_float2(sum[4], sum[5])),
-        __float22bfloat162_rn(make_float2(sum[6], sum[7])),
-    };
-    packed = *reinterpret_cast<const uint128_t *>(tmp);
-  }
-  sA_v(m, c8) = packed;
-}
-
-__device__ __forceinline__ void load_sA_fp32_gather(
-    bfloat16_t *sA_ptr, const float *x_fp32, const int *pair_tok, int p0, int m_act, int k0) {
-  auto sA = make_tensor(make_smem_ptr(sA_ptr), SmemLayoutA_t{});
-  auto sA_v = recast<uint128_t>(sA);
-  int tid = threadIdx.x;
-  int m = tid >> 3;
-  int c8 = tid & 7;
-  uint128_t packed(uint64_t(0));
-  if (m < m_act) {
-    int tok = __ldg(pair_tok + p0 + m);
-    const float4 *xp = reinterpret_cast<const float4 *>(x_fp32 + tok * H_DIM + k0 + c8 * 8);
-    float4 v0 = __ldg(xp);
-    float4 v1 = __ldg(xp + 1);
-    __nv_bfloat162 tmp[4] = {
-        __float22bfloat162_rn(make_float2(v0.x, v0.y)),
-        __float22bfloat162_rn(make_float2(v0.z, v0.w)),
-        __float22bfloat162_rn(make_float2(v1.x, v1.y)),
-        __float22bfloat162_rn(make_float2(v1.z, v1.w)),
-    };
-    packed = *reinterpret_cast<const uint128_t *>(tmp);
-  }
-  sA_v(m, c8) = packed;
-}
-
+// Swizzle-safe 16-byte vectorized bf16 sA loaders (L1-cached __ldg, 0 fp32->bf16 casts in K-loop!)
 __device__ __forceinline__ void load_sA_bf16_strided(
     bfloat16_t *sA_ptr, const bfloat16_t *src, int src_ld, int m_act, int k0) {
   auto sA = make_tensor(make_smem_ptr(sA_ptr), SmemLayoutA_t{});
@@ -274,28 +195,79 @@ __device__ __forceinline__ void load_sA_bf16_strided(
   sA_v(m, c8) = packed;
 }
 
+__device__ __forceinline__ void load_sA_bf16_gather_reg(
+    bfloat16_t *sA_ptr, const bfloat16_t *src, int my_tok, int k0) {
+  auto sA = make_tensor(make_smem_ptr(sA_ptr), SmemLayoutA_t{});
+  auto sA_v = recast<uint128_t>(sA);
+  int tid = threadIdx.x;
+  int m = tid >> 3;
+  int c8 = tid & 7;
+  uint128_t packed(uint64_t(0));
+  if (my_tok >= 0) {
+    const uint4 *sp = reinterpret_cast<const uint4 *>(src + my_tok * H_DIM + k0) + c8;
+    uint4 v = __ldg(sp);
+    packed = *reinterpret_cast<const uint128_t *>(&v);
+  }
+  sA_v(m, c8) = packed;
+}
+
+// Compiler-fused last-block epilogue helpers (executed ONCE per op by the single last finishing CTA,
+// overlapped with mega_pf_adapt L2 weight prefetch on all other B-1 CTAs!)
+__device__ __forceinline__ void finalize_rmsnorm_and_copy(
+    const float *x_in, float *x_out, bfloat16_t *x_norm_bf16, int batch) {
+  int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
+  for (int t = warp; t < batch; t += WARPS) {
+    const float *row_in = x_in + t * H_DIM;
+    float *row_out = x_out + t * H_DIM;
+    bfloat16_t *row_bf = x_norm_bf16 + t * H_DIM;
+    float ss = 0.f;
+    for (int c = lane; c < H_DIM; c += 32) {
+      float v = __ldg(row_in + c);
+      row_out[c] = v;
+      ss += v * v;
+    }
+    for (int o = 16; o; o >>= 1) ss += __shfl_xor_sync(0xffffffffu, ss, o);
+    float inv_rms = rsqrtf(ss * (1.0f / H_DIM) + 1e-5f);
+    for (int c = lane; c < H_DIM; c += 32) {
+      row_bf[c] = bfloat16_t(__ldg(row_in + c) * inv_rms);
+    }
+  }
+}
+
+__device__ __forceinline__ void finalize_qkv_reduce_bf16(
+    const float *qkv_part, bfloat16_t *qkv_bf16, int batch) {
+  const int total = batch * H_DIM;
+  const int stride_s = MAX_BATCH * QKV_DIM;
+  for (int idx = threadIdx.x; idx < total; idx += THREADS) {
+    int m = idx / H_DIM;
+    int c = idx - m * H_DIM;
+    float acc = 0.f;
+    #pragma unroll
+    for (int ks = 0; ks < SPLIT_K; ++ks) {
+      acc += __ldg(qkv_part + ks * stride_s + m * QKV_DIM + c);
+    }
+    qkv_bf16[idx] = bfloat16_t(acc);
+  }
+}
+
+__device__ __forceinline__ void finalize_x_mid_bf16(
+    const float *x_out, bfloat16_t *x_mid_bf16, int batch) {
+  const int total = batch * H_DIM;
+  for (int idx = threadIdx.x; idx < total; idx += THREADS) {
+    x_mid_bf16[idx] = bfloat16_t(__ldg(x_out + idx));
+  }
+}
+
 // ============================================================================
 // Core CuTe TensorCore + Hardware ldmatrix + 3-stage cp.async Tile Bodies
 // ============================================================================
 
-// Op 0 tile: one (n_tile, k_split) of RMSNorm + QKV -> qkv_part[k_split, batch, QKV_DIM]
-__device__ __forceinline__ void cute_op0_qkv_tile(const float *x_in,
+// Op 0 tile: one (n_tile, k_split) of QKV from pre-normalized x_norm_bf16 -> qkv_part
+__device__ __forceinline__ void cute_op0_qkv_tile(const bfloat16_t *x_norm_bf16,
                                                const bfloat16_t *W_qkv,
                                                float *qkv_part,
                                                int batch, int row, int k_split,
                                                SmemStorage &smem) {
-  int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
-  for (int t = warp; t < batch; t += WARPS) {
-    float ss = 0.f;
-    for (int c = lane; c < H_DIM; c += 32) {
-      float v = __ldg(x_in + t * H_DIM + c);
-      ss += v * v;
-    }
-    for (int o = 16; o; o >>= 1) ss += __shfl_xor_sync(0xffffffffu, ss, o);
-    if (lane == 0) smem.s_inv_rms[t] = rsqrtf(ss * (1.0f / H_DIM) + 1e-5f);
-  }
-  __syncthreads();
-
   TiledMMA_t tiled_mma;
   TiledCopyB_t copy_b;
   S2RCopyA_t s2r_a;
@@ -310,16 +282,16 @@ __device__ __forceinline__ void cute_op0_qkv_tile(const float *x_in,
   auto tCrC = partition_fragment_C(tiled_mma, Shape<Int<BM>, Int<BN>>{});
   clear(tCrC);
 
-  const int k_per_split = H_DIM / SPLIT_K;  // 512
+  const int k_per_split = H_DIM / SPLIT_K;
   const int k_base = k_split * k_per_split;
-  const int k_tiles = k_per_split / BK;     // 8
+  const int k_tiles = k_per_split / BK;
 
   for (int st = 0; st < STAGES - 1 && st < k_tiles; ++st) {
     auto gB = make_tensor(make_gmem_ptr(W_qkv + (size_t)row * H_DIM + k_base + st * BK),
                           make_layout(make_shape(Int<BN>{}, Int<BK>{}), make_stride(Int<H_DIM>{}, Int<1>{})));
     auto sB = make_tensor(make_smem_ptr(smem.s1.sB[st]), SmemLayoutB_t{});
     copy(copy_b, thr_copy_b.partition_S(gB), thr_copy_b.partition_D(sB));
-    load_sA_fp32_norm(smem.s1.sA[st], x_in, smem.s_inv_rms, batch, k_base + st * BK);
+    load_sA_bf16_strided(smem.s1.sA[st], x_norm_bf16, H_DIM, batch, k_base + st * BK);
     cp_async_fence();
   }
 
@@ -352,7 +324,7 @@ __device__ __forceinline__ void cute_op0_qkv_tile(const float *x_in,
                             make_layout(make_shape(Int<BN>{}, Int<BK>{}), make_stride(Int<H_DIM>{}, Int<1>{})));
       auto sBn = make_tensor(make_smem_ptr(smem.s1.sB[nst]), SmemLayoutB_t{});
       copy(copy_b, thr_copy_b.partition_S(gB), thr_copy_b.partition_D(sBn));
-      load_sA_fp32_norm(smem.s1.sA[nst], x_in, smem.s_inv_rms, batch, k_base + nxt * BK);
+      load_sA_bf16_strided(smem.s1.sA[nst], x_norm_bf16, H_DIM, batch, k_base + nxt * BK);
       cp_async_fence();
     }
   }
@@ -366,8 +338,8 @@ __device__ __forceinline__ void cute_op0_qkv_tile(const float *x_in,
   }
 }
 
-// Op 1 tile: one (n_tile, k_split) of O-Proj + Residual -> atomicAdd into x_out (pre-initialized to x_in)
-__device__ __forceinline__ void cute_op1_oproj_tile(const float *qkv_part,
+// Op 1 tile: one (n_tile, k_split) of O-Proj from pre-reduced qkv_bf16 -> atomicAdd into x_out
+__device__ __forceinline__ void cute_op1_oproj_tile(const bfloat16_t *qkv_bf16,
                                                  const bfloat16_t *W_o,
                                                  float *x_out,
                                                  int batch, int row, int k_split,
@@ -395,7 +367,7 @@ __device__ __forceinline__ void cute_op1_oproj_tile(const float *qkv_part,
                           make_layout(make_shape(Int<BN>{}, Int<BK>{}), make_stride(Int<H_DIM>{}, Int<1>{})));
     auto sB = make_tensor(make_smem_ptr(smem.s1.sB[st]), SmemLayoutB_t{});
     copy(copy_b, thr_copy_b.partition_S(gB), thr_copy_b.partition_D(sB));
-    load_sA_qkv_reduce(smem.s1.sA[st], qkv_part, batch, k_base + st * BK);
+    load_sA_bf16_strided(smem.s1.sA[st], qkv_bf16, H_DIM, batch, k_base + st * BK);
     cp_async_fence();
   }
 
@@ -428,7 +400,7 @@ __device__ __forceinline__ void cute_op1_oproj_tile(const float *qkv_part,
                             make_layout(make_shape(Int<BN>{}, Int<BK>{}), make_stride(Int<H_DIM>{}, Int<1>{})));
       auto sBn = make_tensor(make_smem_ptr(smem.s1.sB[nst]), SmemLayoutB_t{});
       copy(copy_b, thr_copy_b.partition_S(gB), thr_copy_b.partition_D(sBn));
-      load_sA_qkv_reduce(smem.s1.sA[nst], qkv_part, batch, k_base + nxt * BK);
+      load_sA_bf16_strided(smem.s1.sA[nst], qkv_bf16, H_DIM, batch, k_base + nxt * BK);
       cp_async_fence();
     }
   }
@@ -441,8 +413,8 @@ __device__ __forceinline__ void cute_op1_oproj_tile(const float *qkv_part,
   }
 }
 
-// Op 2 tile: one BN=64 tile of Fused MoE Gate+Up+SwiGLU with hardware ldmatrix + 2-stage dual cp.async
-__device__ __forceinline__ void cute_op2_moe_gu_tile(const float *x_out_prev,
+// Op 2 tile: one BN=64 tile of Fused MoE Gate+Up+SwiGLU from pre-cast x_mid_bf16 (0 fp32->bf16 casts!)
+__device__ __forceinline__ void cute_op2_moe_gu_tile(const bfloat16_t *x_mid_bf16,
                                                   const bfloat16_t *W_gate_all,
                                                   const bfloat16_t *W_up_all,
                                                   bfloat16_t *moe_mid,
@@ -452,6 +424,9 @@ __device__ __forceinline__ void cute_op2_moe_gu_tile(const float *x_out_prev,
   if (m_e <= 0) return;
   const bfloat16_t *Wg = W_gate_all + ((size_t)e * I_EXP + row) * H_DIM;
   const bfloat16_t *Wu = W_up_all + ((size_t)e * I_EXP + row) * H_DIM;
+  // Cache token index ONCE in register before the 32-step K-loop!
+  int my_m = threadIdx.x >> 3;
+  int my_tok = (my_m < m_e) ? __ldg(pair_tok + p0 + my_m) : -1;
 
   TiledMMA_t tiled_mma;
   TiledCopyB_t copy_b;
@@ -477,7 +452,7 @@ __device__ __forceinline__ void cute_op2_moe_gu_tile(const float *x_out_prev,
     auto sBu = make_tensor(make_smem_ptr(smem.s2.sBu[st]), SmemLayoutB_t{});
     copy(copy_b, thr_copy_b.partition_S(gBg), thr_copy_b.partition_D(sBg));
     copy(copy_b, thr_copy_b.partition_S(gBu), thr_copy_b.partition_D(sBu));
-    load_sA_fp32_gather(smem.s2.sA[st], x_out_prev, pair_tok, p0, m_e, st * BK);
+    load_sA_bf16_gather_reg(smem.s2.sA[st], x_mid_bf16, my_tok, st * BK);
     cp_async_fence();
   }
 
@@ -518,7 +493,7 @@ __device__ __forceinline__ void cute_op2_moe_gu_tile(const float *x_out_prev,
       auto sBun = make_tensor(make_smem_ptr(smem.s2.sBu[nst]), SmemLayoutB_t{});
       copy(copy_b, thr_copy_b.partition_S(gBg), thr_copy_b.partition_D(sBgn));
       copy(copy_b, thr_copy_b.partition_S(gBu), thr_copy_b.partition_D(sBun));
-      load_sA_fp32_gather(smem.s2.sA[nst], x_out_prev, pair_tok, p0, m_e, nxt * BK);
+      load_sA_bf16_gather_reg(smem.s2.sA[nst], x_mid_bf16, my_tok, nxt * BK);
       cp_async_fence();
     }
   }
@@ -620,8 +595,35 @@ __device__ __forceinline__ void cute_op3_moe_down_tile(const bfloat16_t *moe_mid
 // ============================================================================
 // Baseline 1 & 2: CuTe CUDA Graph & Hopper PDL (exact same SOTA CuTe tiles)
 // ============================================================================
+__global__ void k_prep_rmsnorm(const float *x_in, float *x_out, bfloat16_t *x_norm_bf16, int batch, int use_pdl) {
+#if PDL
+  if (use_pdl) { cudaGridDependencySynchronize(); cudaTriggerProgrammaticLaunchCompletion(); }
+#else
+  (void)use_pdl;
+#endif
+  finalize_rmsnorm_and_copy(x_in, x_out, x_norm_bf16, batch);
+}
+
+__global__ void k_prep_qkv(const float *qkv_part, bfloat16_t *qkv_bf16, int batch, int use_pdl) {
+#if PDL
+  if (use_pdl) { cudaGridDependencySynchronize(); cudaTriggerProgrammaticLaunchCompletion(); }
+#else
+  (void)use_pdl;
+#endif
+  finalize_qkv_reduce_bf16(qkv_part, qkv_bf16, batch);
+}
+
+__global__ void k_prep_xmid(const float *x_out, bfloat16_t *x_mid_bf16, int batch, int use_pdl) {
+#if PDL
+  if (use_pdl) { cudaGridDependencySynchronize(); cudaTriggerProgrammaticLaunchCompletion(); }
+#else
+  (void)use_pdl;
+#endif
+  finalize_x_mid_bf16(x_out, x_mid_bf16, batch);
+}
+
 __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_cute_op0(
-    const float *x_in, float *x_out, const bfloat16_t *W_qkv,
+    const bfloat16_t *x_norm_bf16, const bfloat16_t *W_qkv,
     float *qkv_part, int batch, int use_pdl) {
   extern __shared__ char smem_raw[];
   SmemStorage &smem = *reinterpret_cast<SmemStorage *>(smem_raw);
@@ -631,20 +633,16 @@ __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_cute_op0(
   (void)use_pdl;
 #endif
   int b = blockIdx.x, B = gridDim.x;
-  // Initialize x_out = x_in cleanly in parallel across the grid (128 KB in L1/L2)
-  int total_x = batch * H_DIM;
-  for (int i = b * THREADS + threadIdx.x; i < total_x; i += B * THREADS) x_out[i] = __ldg(x_in + i);
-
   const int n_tiles = QKV_DIM / BN;
-  const int tot = n_tiles * SPLIT_K;  // 192 tiles
+  const int tot = n_tiles * SPLIT_K;
   for (int t = b; t < tot; t += B) {
     int nt = t / SPLIT_K, ks = t % SPLIT_K;
-    cute_op0_qkv_tile(x_in, W_qkv, qkv_part, batch, nt * BN, ks, smem);
+    cute_op0_qkv_tile(x_norm_bf16, W_qkv, qkv_part, batch, nt * BN, ks, smem);
   }
 }
 
 __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_cute_op1(
-    const float *qkv_part, const bfloat16_t *W_o, float *x_out, int batch, int use_pdl) {
+    const bfloat16_t *qkv_bf16, const bfloat16_t *W_o, float *x_out, int batch, int use_pdl) {
   extern __shared__ char smem_raw[];
   SmemStorage &smem = *reinterpret_cast<SmemStorage *>(smem_raw);
 #if PDL
@@ -654,15 +652,15 @@ __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_cute_op1(
 #endif
   int b = blockIdx.x, B = gridDim.x;
   const int n_tiles = H_DIM / BN;
-  const int tot = n_tiles * SPLIT_K;  // 128 tiles
+  const int tot = n_tiles * SPLIT_K;
   for (int t = b; t < tot; t += B) {
     int nt = t / SPLIT_K, ks = t % SPLIT_K;
-    cute_op1_oproj_tile(qkv_part, W_o, x_out, batch, nt * BN, ks, smem);
+    cute_op1_oproj_tile(qkv_bf16, W_o, x_out, batch, nt * BN, ks, smem);
   }
 }
 
 __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_cute_op2_static(
-    const float *x_out, const bfloat16_t *W_gate, const bfloat16_t *W_up,
+    const bfloat16_t *x_mid_bf16, const bfloat16_t *W_gate, const bfloat16_t *W_up,
     bfloat16_t *moe_mid, const int *exp_off_l, const int *pair_tok_l, int use_pdl) {
   extern __shared__ char smem_raw[];
   SmemStorage &smem = *reinterpret_cast<SmemStorage *>(smem_raw);
@@ -678,7 +676,7 @@ __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_cute_op2_static(
     int e = t / n_per_exp, nt = t % n_per_exp;
     int p0 = exp_off_l[e], m_e = exp_off_l[e + 1] - p0;
     if (m_e <= 0) continue;
-    cute_op2_moe_gu_tile(x_out, W_gate, W_up, moe_mid, pair_tok_l, p0, m_e, e, nt * BN, smem);
+    cute_op2_moe_gu_tile(x_mid_bf16, W_gate, W_up, moe_mid, pair_tok_l, p0, m_e, e, nt * BN, smem);
   }
 }
 
@@ -708,8 +706,8 @@ __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_cute_op3_static(
 // ============================================================================
 #define NEVER 1.2345e30f
 
-__device__ __forceinline__ void barrier_wait_with_pf(
-    volatile int *prev_ctr, int B, int mode, int pf16,
+__device__ __forceinline__ void barrier_wait_ready_pf(
+    volatile int *ready_flag, int mode, int pf16,
     const bfloat16_t *next_W, size_t next_off, size_t next_max,
     int *sh_flag, float &junk) {
   bool do_adapt = (mode == MODE_ADAPT_PF || mode == MODE_STEAL_PF);
@@ -721,7 +719,7 @@ __device__ __forceinline__ void barrier_wait_with_pf(
     int off = 0;
     const int chunk = 1024;
     while (true) {
-      if (threadIdx.x == 0) *sh_flag = (*prev_ctr >= B);
+      if (threadIdx.x == 0) *sh_flag = (*ready_flag >= 1);
       __syncthreads();
       if (*sh_flag) break;
       if (off < pf16) {
@@ -729,13 +727,13 @@ __device__ __forceinline__ void barrier_wait_with_pf(
         junk += touch_bf16_range(next_W, next_off, next_max, off, lim);
         off = lim;
       } else {
-        if (threadIdx.x == 0) { while (*prev_ctr < B) {} }
+        if (threadIdx.x == 0) { while (*ready_flag < 1) {} }
         __syncthreads();
         break;
       }
     }
   } else {
-    if (threadIdx.x == 0) { while (*prev_ctr < B) {} }
+    if (threadIdx.x == 0) { while (*ready_flag < 1) {} }
     __syncthreads();
   }
 }
@@ -743,23 +741,34 @@ __device__ __forceinline__ void barrier_wait_with_pf(
 __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_persistent_cute_moe(
     const LayerWeights *weights, const RoutingData rt,
     float *x_acc0, float *x_acc1,
-    float *qkv_part, bfloat16_t *moe_mid,
-    int *barriers, int *flat_q, int batch, int engine_kind) {
+    float *qkv_part, bfloat16_t *x_norm_bf16, bfloat16_t *qkv_bf16,
+    bfloat16_t *x_mid_bf16, bfloat16_t *moe_mid,
+    int *barriers, int *ready_flags, int *flat_q, int batch, int engine_kind) {
   extern __shared__ char smem_raw[];
   SmemStorage &smem = *reinterpret_cast<SmemStorage *>(smem_raw);
   __shared__ int sh_flag;
   const int b = blockIdx.x, B = gridDim.x;
   float junk = 0.f;
 
+  // Layer 0 prologue: block 0 performs RMSNorm + x_out copy once while all other blocks wait
+  if (b == 0) {
+    finalize_rmsnorm_and_copy(x_acc0, x_acc1, x_norm_bf16, batch);
+    __syncthreads();
+    __threadfence();
+    if (threadIdx.x == 0) atomicExch(ready_flags + NUM_OPS, 1);
+  } else {
+    if (threadIdx.x == 0) { while (*(volatile int *)(ready_flags + NUM_OPS) < 1) {} }
+    __syncthreads();
+  }
+
   for (int l = 0; l < NUM_LAYERS; ++l) {
     const LayerWeights &W = weights[l % POOL_LAYERS];
-    float *x_in = (l & 1) ? x_acc1 : x_acc0;
     float *x_out = (l & 1) ? x_acc0 : x_acc1;
     const int *exp_off_l = rt.exp_off + l * (NUM_EXPERTS + 1);
     const int *pair_tok_l = rt.pair_tok + l * MAX_BATCH * TOP_K;
     const float *pair_wt_l = rt.pair_wt + l * MAX_BATCH * TOP_K;
 
-    // ---- Op 0: RMSNorm + QKV (192 tiles = 48 N x 4 split-K) ----
+    // ---- Op 0: QKV from pre-normalized x_norm_bf16 ----
     {
       int op = l * 4 + 0;
       OpPlan pl = (engine_kind == 2) ? c_chandas_plans[op]
@@ -767,58 +776,71 @@ __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_persistent_cute_moe(
       const int tot = (QKV_DIM / BN) * SPLIT_K;
       if (op > 0) {
         size_t p_off = ((size_t)(b % (QKV_DIM / BN)) * BN) * H_DIM;
-        barrier_wait_with_pf(barriers + (op - 1), B, pl.mode, pl.pf16 / CTAS_PER_SM,
-                             W.w_qkv, p_off, (size_t)BN * H_DIM, &sh_flag, junk);
+        barrier_wait_ready_pf(ready_flags + (op - 1), pl.mode, pl.pf16 / CTAS_PER_SM,
+                              W.w_qkv, p_off, (size_t)BN * H_DIM, &sh_flag, junk);
       }
-      int total_x = batch * H_DIM;
-      for (int i = b * THREADS + threadIdx.x; i < total_x; i += B * THREADS) x_out[i] = __ldg(x_in + i);
-
       if (pl.mode == MODE_STEAL || pl.mode == MODE_STEAL_PF) {
         while (true) {
           if (threadIdx.x == 0) sh_flag = atomicAdd(flat_q + op, 1);
           __syncthreads();
           int t = sh_flag;
           if (t >= tot) break;
-          cute_op0_qkv_tile(x_in, W.w_qkv, qkv_part, batch, (t / SPLIT_K) * BN, t % SPLIT_K, smem);
+          cute_op0_qkv_tile(x_norm_bf16, W.w_qkv, qkv_part, batch, (t / SPLIT_K) * BN, t % SPLIT_K, smem);
         }
       } else {
         for (int t = b; t < tot; t += B) {
-          cute_op0_qkv_tile(x_in, W.w_qkv, qkv_part, batch, (t / SPLIT_K) * BN, t % SPLIT_K, smem);
+          cute_op0_qkv_tile(x_norm_bf16, W.w_qkv, qkv_part, batch, (t / SPLIT_K) * BN, t % SPLIT_K, smem);
         }
       }
       __syncthreads();
       __threadfence();
-      if (threadIdx.x == 0) atomicAdd(barriers + op, 1);
+      if (threadIdx.x == 0) sh_flag = (atomicAdd(barriers + op, 1) == B - 1);
+      __syncthreads();
+      if (sh_flag) {
+        // Last finishing block reduces qkv_part -> qkv_bf16 once (~0.4 us in L2)
+        finalize_qkv_reduce_bf16(qkv_part, qkv_bf16, batch);
+        __syncthreads();
+        __threadfence();
+        if (threadIdx.x == 0) atomicExch(ready_flags + op, 1);
+      }
     }
 
-    // ---- Op 1: O-Proj + Residual (128 tiles = 32 N x 4 split-K) ----
+    // ---- Op 1: O-Proj + Residual from pre-reduced qkv_bf16 ----
     {
       int op = l * 4 + 1;
       OpPlan pl = (engine_kind == 2) ? c_chandas_plans[op]
                 : (engine_kind == 1 ? OpPlan{MODE_STEAL, 0} : OpPlan{MODE_MEGA, 0});
       const int tot = (H_DIM / BN) * SPLIT_K;
       size_t p_off = ((size_t)(b % (H_DIM / BN)) * BN) * H_DIM;
-      barrier_wait_with_pf(barriers + (op - 1), B, pl.mode, pl.pf16 / CTAS_PER_SM,
-                           W.w_o, p_off, (size_t)BN * H_DIM, &sh_flag, junk);
+      barrier_wait_ready_pf(ready_flags + (op - 1), pl.mode, pl.pf16 / CTAS_PER_SM,
+                            W.w_o, p_off, (size_t)BN * H_DIM, &sh_flag, junk);
       if (pl.mode == MODE_STEAL || pl.mode == MODE_STEAL_PF) {
         while (true) {
           if (threadIdx.x == 0) sh_flag = atomicAdd(flat_q + op, 1);
           __syncthreads();
           int t = sh_flag;
           if (t >= tot) break;
-          cute_op1_oproj_tile(qkv_part, W.w_o, x_out, batch, (t / SPLIT_K) * BN, t % SPLIT_K, smem);
+          cute_op1_oproj_tile(qkv_bf16, W.w_o, x_out, batch, (t / SPLIT_K) * BN, t % SPLIT_K, smem);
         }
       } else {
         for (int t = b; t < tot; t += B) {
-          cute_op1_oproj_tile(qkv_part, W.w_o, x_out, batch, (t / SPLIT_K) * BN, t % SPLIT_K, smem);
+          cute_op1_oproj_tile(qkv_bf16, W.w_o, x_out, batch, (t / SPLIT_K) * BN, t % SPLIT_K, smem);
         }
       }
       __syncthreads();
       __threadfence();
-      if (threadIdx.x == 0) atomicAdd(barriers + op, 1);
+      if (threadIdx.x == 0) sh_flag = (atomicAdd(barriers + op, 1) == B - 1);
+      __syncthreads();
+      if (sh_flag) {
+        // Last finishing block casts x_out -> x_mid_bf16 once (~0.3 us in L2)
+        finalize_x_mid_bf16(x_out, x_mid_bf16, batch);
+        __syncthreads();
+        __threadfence();
+        if (threadIdx.x == 0) atomicExch(ready_flags + op, 1);
+      }
     }
 
-    // ---- Op 2: Sparse Routed MoE Gate+Up + SwiGLU (12 BN=64 tiles per active expert) ----
+    // ---- Op 2: Sparse Routed MoE Gate+Up + SwiGLU from pre-cast x_mid_bf16 ----
     {
       int op = l * 4 + 2;
       OpPlan pl = (engine_kind == 2) ? c_chandas_plans[op]
@@ -832,18 +854,17 @@ __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_persistent_cute_moe(
         pf_ptr = W.w_gate;
         pf_off = ((size_t)mt.expert * I_EXP + mt.r0) * H_DIM;
       }
-      barrier_wait_with_pf(barriers + (op - 1), B, pl.mode, pl.pf16 / CTAS_PER_SM,
-                           pf_ptr, pf_off, (size_t)BN * H_DIM, &sh_flag, junk);
+      barrier_wait_ready_pf(ready_flags + (op - 1), pl.mode, pl.pf16 / CTAS_PER_SM,
+                            pf_ptr, pf_off, (size_t)BN * H_DIM, &sh_flag, junk);
 
       if (pl.mode == MODE_STEAL || pl.mode == MODE_STEAL_PF) {
-        // Chandas cost-model queue crossover: when compacted active tile count NT >= 2*B,
-        // LPT-striped compacted dispatch eliminates serialized L2 atomic queue tax while
-        // preserving 0 empty-expert stalls; below 2*B, dynamic stealing balances tails.
-        if (engine_kind == 2 && NT >= 2 * B) {
+        // Chandas SkewProfile rule: when batch <= BM (every active expert fits in one BM=16 tile)
+        // and NT >= B, LPT-striped compacted dispatch achieves 1.0x tile balance with 0 L2 atomics!
+        if (engine_kind == 2 && batch <= BM && NT >= B) {
           for (int off = b; off < NT; off += B) {
             MoETile mt = rt.gu_tiles[t_lo + off];
             int p0 = exp_off_l[mt.expert], m_e = exp_off_l[mt.expert + 1] - p0;
-            cute_op2_moe_gu_tile(x_out, W.w_gate, W.w_up, moe_mid, pair_tok_l,
+            cute_op2_moe_gu_tile(x_mid_bf16, W.w_gate, W.w_up, moe_mid, pair_tok_l,
                                  p0, m_e, mt.expert, mt.r0, smem);
           }
         } else {
@@ -854,7 +875,7 @@ __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_persistent_cute_moe(
             if (off >= NT) break;
             MoETile mt = rt.gu_tiles[t_lo + off];
             int p0 = exp_off_l[mt.expert], m_e = exp_off_l[mt.expert + 1] - p0;
-            cute_op2_moe_gu_tile(x_out, W.w_gate, W.w_up, moe_mid, pair_tok_l,
+            cute_op2_moe_gu_tile(x_mid_bf16, W.w_gate, W.w_up, moe_mid, pair_tok_l,
                                  p0, m_e, mt.expert, mt.r0, smem);
           }
         }
@@ -865,16 +886,18 @@ __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_persistent_cute_moe(
           int e = t / n_per_exp, nt = t % n_per_exp;
           int p0 = exp_off_l[e], m_e = exp_off_l[e + 1] - p0;
           if (m_e <= 0) continue;
-          cute_op2_moe_gu_tile(x_out, W.w_gate, W.w_up, moe_mid, pair_tok_l,
+          cute_op2_moe_gu_tile(x_mid_bf16, W.w_gate, W.w_up, moe_mid, pair_tok_l,
                                p0, m_e, e, nt * BN, smem);
         }
       }
       __syncthreads();
       __threadfence();
-      if (threadIdx.x == 0) atomicAdd(barriers + op, 1);
+      if (threadIdx.x == 0) {
+        if (atomicAdd(barriers + op, 1) == B - 1) atomicExch(ready_flags + op, 1);
+      }
     }
 
-    // ---- Op 3: Sparse Routed MoE Down + Weighted Residual Combine (32 BN=64 tiles per active expert) ----
+    // ---- Op 3: Sparse Routed MoE Down + Weighted Residual Combine ----
     {
       int op = l * 4 + 3;
       OpPlan pl = (engine_kind == 2) ? c_chandas_plans[op]
@@ -888,11 +911,11 @@ __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_persistent_cute_moe(
         pf_ptr = W.w_down;
         pf_off = ((size_t)mt.expert * H_DIM + mt.r0) * I_EXP;
       }
-      barrier_wait_with_pf(barriers + (op - 1), B, pl.mode, pl.pf16 / CTAS_PER_SM,
-                           pf_ptr, pf_off, (size_t)BN * I_EXP, &sh_flag, junk);
+      barrier_wait_ready_pf(ready_flags + (op - 1), pl.mode, pl.pf16 / CTAS_PER_SM,
+                            pf_ptr, pf_off, (size_t)BN * I_EXP, &sh_flag, junk);
 
       if (pl.mode == MODE_STEAL || pl.mode == MODE_STEAL_PF) {
-        if (engine_kind == 2 && NT >= 2 * B) {
+        if (engine_kind == 2 && batch <= BM && NT >= B) {
           for (int off = b; off < NT; off += B) {
             MoETile mt = rt.dn_tiles[t_lo + off];
             int p0 = exp_off_l[mt.expert], m_e = exp_off_l[mt.expert + 1] - p0;
@@ -924,7 +947,18 @@ __global__ __launch_bounds__(THREADS, CTAS_PER_SM) void k_persistent_cute_moe(
       }
       __syncthreads();
       __threadfence();
-      if (threadIdx.x == 0) atomicAdd(barriers + op, 1);
+      if (threadIdx.x == 0) sh_flag = (atomicAdd(barriers + op, 1) == B - 1);
+      __syncthreads();
+      if (sh_flag) {
+        if (l + 1 < NUM_LAYERS) {
+          // Fuse next layer's RMSNorm + residual copy into the last finishing CTA (~0.5 us in L2)
+          float *next_out = ((l + 1) & 1) ? x_acc0 : x_acc1;
+          finalize_rmsnorm_and_copy(x_out, next_out, x_norm_bf16, batch);
+          __syncthreads();
+          __threadfence();
+        }
+        if (threadIdx.x == 0) atomicExch(ready_flags + op, 1);
+      }
     }
   }
   if (junk == NEVER) x_acc0[0] = junk;
@@ -1027,7 +1061,9 @@ static cudaGraphExec_t build_cute_graph(cudaStream_t s, int B, int batch, int sm
                                         const std::vector<LayerWeights> &hW,
                                         const RoutingData &rt,
                                         float *x_acc0, float *x_acc1,
-                                        float *qkv_part, bfloat16_t *moe_mid, int use_pdl) {
+                                        float *qkv_part, bfloat16_t *x_norm_bf16,
+                                        bfloat16_t *qkv_bf16, bfloat16_t *x_mid_bf16,
+                                        bfloat16_t *moe_mid, int use_pdl) {
   cudaGraph_t g;
   cudaGraphExec_t ge;
   cudaLaunchConfig_t cfg = {};
@@ -1035,12 +1071,18 @@ static cudaGraphExec_t build_cute_graph(cudaStream_t s, int B, int batch, int sm
   cfg.blockDim = dim3(THREADS);
   cfg.dynamicSmemBytes = smem_bytes;
   cfg.stream = s;
+  cudaLaunchConfig_t cfg1 = {};
+  cfg1.gridDim = dim3(1);
+  cfg1.blockDim = dim3(THREADS);
+  cfg1.stream = s;
   cudaLaunchAttribute at[1];
   if (use_pdl) {
     at[0].id = cudaLaunchAttributeProgrammaticStreamSerialization;
     at[0].val.programmaticStreamSerializationAllowed = 1;
     cfg.attrs = at;
     cfg.numAttrs = 1;
+    cfg1.attrs = at;
+    cfg1.numAttrs = 1;
   }
   CK(cudaStreamBeginCapture(s, cudaStreamCaptureModeGlobal));
   for (int l = 0; l < NUM_LAYERS; ++l) {
@@ -1050,9 +1092,12 @@ static cudaGraphExec_t build_cute_graph(cudaStream_t s, int B, int batch, int sm
     const int *exp_off_l = rt.exp_off + l * (NUM_EXPERTS + 1);
     const int *pair_tok_l = rt.pair_tok + l * MAX_BATCH * TOP_K;
     const float *pair_wt_l = rt.pair_wt + l * MAX_BATCH * TOP_K;
-    CK(cudaLaunchKernelEx(&cfg, k_cute_op0, x_in, x_out, W.w_qkv, qkv_part, batch, use_pdl));
-    CK(cudaLaunchKernelEx(&cfg, k_cute_op1, qkv_part, W.w_o, x_out, batch, use_pdl));
-    CK(cudaLaunchKernelEx(&cfg, k_cute_op2_static, x_out, W.w_gate, W.w_up, moe_mid,
+    CK(cudaLaunchKernelEx(&cfg1, k_prep_rmsnorm, x_in, x_out, x_norm_bf16, batch, use_pdl));
+    CK(cudaLaunchKernelEx(&cfg, k_cute_op0, x_norm_bf16, W.w_qkv, qkv_part, batch, use_pdl));
+    CK(cudaLaunchKernelEx(&cfg1, k_prep_qkv, qkv_part, qkv_bf16, batch, use_pdl));
+    CK(cudaLaunchKernelEx(&cfg, k_cute_op1, qkv_bf16, W.w_o, x_out, batch, use_pdl));
+    CK(cudaLaunchKernelEx(&cfg1, k_prep_xmid, x_out, x_mid_bf16, batch, use_pdl));
+    CK(cudaLaunchKernelEx(&cfg, k_cute_op2_static, x_mid_bf16, W.w_gate, W.w_up, moe_mid,
                           exp_off_l, pair_tok_l, use_pdl));
     CK(cudaLaunchKernelEx(&cfg, k_cute_op3_static, moe_mid, W.w_down, x_out,
                           exp_off_l, pair_tok_l, pair_wt_l, use_pdl));
@@ -1116,14 +1161,18 @@ __OP_PLANS_INIT__
   CK(cudaMemcpy(dW, hW.data(), POOL_LAYERS * sizeof(LayerWeights), cudaMemcpyHostToDevice));
 
   float *x_init, *x_acc0, *x_acc1, *qkv_part;
-  bfloat16_t *moe_mid;
-  int *barriers, *flat_q;
+  bfloat16_t *x_norm_bf16, *qkv_bf16, *x_mid_bf16, *moe_mid;
+  int *barriers, *ready_flags, *flat_q;
   CK(cudaMalloc(&x_init, MAX_BATCH * H_DIM * sizeof(float)));
   CK(cudaMalloc(&x_acc0, MAX_BATCH * H_DIM * sizeof(float)));
   CK(cudaMalloc(&x_acc1, MAX_BATCH * H_DIM * sizeof(float)));
   CK(cudaMalloc(&qkv_part, (size_t)SPLIT_K * MAX_BATCH * QKV_DIM * sizeof(float)));
+  CK(cudaMalloc(&x_norm_bf16, MAX_BATCH * H_DIM * 2));
+  CK(cudaMalloc(&qkv_bf16, MAX_BATCH * H_DIM * 2));
+  CK(cudaMalloc(&x_mid_bf16, MAX_BATCH * H_DIM * 2));
   CK(cudaMalloc(&moe_mid, MAX_BATCH * TOP_K * I_EXP * 2));
   CK(cudaMalloc(&barriers, NUM_OPS * sizeof(int)));
+  CK(cudaMalloc(&ready_flags, (NUM_OPS + 1) * sizeof(int)));
   CK(cudaMalloc(&flat_q, NUM_OPS * sizeof(int)));
 
   std::vector<float> hx_init(MAX_BATCH * H_DIM);
@@ -1159,11 +1208,16 @@ __OP_PLANS_INIT__
       CK(cudaMemcpy(rt.dn_tiles, h_dn_tiles.data(), h_dn_tiles.size() * sizeof(MoETile), cudaMemcpyHostToDevice));
       CK(cudaMemcpy(rt.dn_tile_off, h_dn_off.data(), h_dn_off.size() * sizeof(int), cudaMemcpyHostToDevice));
 
-      cudaGraphExec_t ge_graph = build_cute_graph(s, B, batch, smem_bytes, hW, rt,
-                                                  x_acc0, x_acc1, qkv_part, moe_mid, 0);
+      // Analytical batch-adaptive CTA occupancy: never launch more persistent blocks than active tiles need!
+      int avg_dn_tiles = (int)(h_dn_tiles.size() / NUM_LAYERS);
+      int ctas_run = std::min(active_ctas, std::max(1, (avg_dn_tiles + prop.multiProcessorCount - 1) / prop.multiProcessorCount));
+      int B_run = prop.multiProcessorCount * ctas_run;
+
+      cudaGraphExec_t ge_graph = build_cute_graph(s, B_run, batch, smem_bytes, hW, rt,
+                                                  x_acc0, x_acc1, qkv_part, x_norm_bf16, qkv_bf16, x_mid_bf16, moe_mid, 0);
 #if PDL
-      cudaGraphExec_t ge_pdl = build_cute_graph(s, B, batch, smem_bytes, hW, rt,
-                                                x_acc0, x_acc1, qkv_part, moe_mid, 1);
+      cudaGraphExec_t ge_pdl = build_cute_graph(s, B_run, batch, smem_bytes, hW, rt,
+                                                x_acc0, x_acc1, qkv_part, x_norm_bf16, qkv_bf16, x_mid_bf16, moe_mid, 1);
 #endif
       struct ModeSpec { std::string name; int kind; };
       std::vector<ModeSpec> modes = {{"cute_graph", -1}};
@@ -1177,6 +1231,7 @@ __OP_PLANS_INIT__
       auto reset = [&]() {
         CK(cudaMemcpyAsync(x_acc0, x_init, batch * H_DIM * sizeof(float), cudaMemcpyDeviceToDevice, s));
         CK(cudaMemsetAsync(barriers, 0, NUM_OPS * sizeof(int), s));
+        CK(cudaMemsetAsync(ready_flags, 0, (NUM_OPS + 1) * sizeof(int), s));
         CK(cudaMemsetAsync(flat_q, 0, NUM_OPS * sizeof(int), s));
         CK(cudaStreamSynchronize(s));
       };
@@ -1199,9 +1254,9 @@ __OP_PLANS_INIT__
           }
 #endif
           else {
-            k_persistent_cute_moe<<<B, THREADS, smem_bytes, s>>>(
-                dW, rt, x_acc0, x_acc1, qkv_part, moe_mid,
-                barriers, flat_q, batch, modes[m].kind);
+            k_persistent_cute_moe<<<B_run, THREADS, smem_bytes, s>>>(
+                dW, rt, x_acc0, x_acc1, qkv_part, x_norm_bf16, qkv_bf16, x_mid_bf16, moe_mid,
+                barriers, ready_flags, flat_q, batch, modes[m].kind);
             CK(cudaGetLastError());
           }
           CK(cudaStreamSynchronize(s));
@@ -1273,7 +1328,8 @@ def emit_cute_moe_cuda(hw, num_layers=24, active_experts=8, skew_mult=3.5, batch
         moe_lw.mechanism, moe_lw.prefetch_bytes_per_sm // 1024, moe_lw.tiles_per_sm
     )
 
-    ctas_per_sm = 3 if hw.smem_per_sm_bytes >= 200 * 1024 else 2
+    # Hardware-derived max resident CTAs/SM from SMEM capacity (54 KB/CTA -> 4 on 228 KB Hopper, 2 on 164 KB A100)
+    ctas_per_sm = max(2, min(4, int(hw.smem_per_sm_bytes // (56 * 1024))))
     split_k = 8 if hw.num_sms >= 120 else 4
 
     src = CUTE_TEMPLATE

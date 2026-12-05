@@ -20,3 +20,5 @@ paper/*.aux
 paper/*.log
 paper/*.out
 paper/missfont.log
+paper/figs/
+paper/make_figures.py
